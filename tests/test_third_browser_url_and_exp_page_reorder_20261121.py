@@ -216,8 +216,10 @@ def test_exp_start_drag_of_page_uses_unique_mime_and_cleans_drag_state():
     panel = SimpleNamespace(
         model=SimpleNamespace(itemFromIndex=lambda _: item),
         page_root_identity=lambda _: 'work')
+    cleared = []
     tree = SimpleNamespace(
         _active_page_root_drag=None,
+        _launch_drop_indicator=SimpleNamespace(clear=lambda: cleared.append(True)),
         parentWidget=lambda: panel,
         currentIndex=lambda: SimpleNamespace(isValid=lambda: True))
     start = _extract_method('remote_files_explorer.py', 'FilesExpWheelTree', 'startDrag', {
@@ -228,6 +230,7 @@ def test_exp_start_drag_of_page_uses_unique_mime_and_cleans_drag_state():
     start(tree, None)
     assert decode_page_source(seen[0][PAGE_MOVE_MIME]) == 'work'
     assert tree._active_page_root_drag is None
+    assert cleared == [True]
 
 
 def test_page_move_target_rejects_physical_files_and_checks_drag_identity():

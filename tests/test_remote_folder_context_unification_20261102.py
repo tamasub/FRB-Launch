@@ -113,8 +113,9 @@ def test_full_folder_menu_uses_same_json_order_and_compact_width(tmp_path):
         'パスのコピー','クラウドリンクのコピー',
         '削除（ごみ箱へ）', '名前の変更', 'プロパティー'
     ]
-    assert menu.min_width == 218
-    assert menu.max_width == 225
+    from context_menu_presentation import CONTEXT_MENU_MIN_WIDTH
+    assert menu.min_width == CONTEXT_MENU_MIN_WIDTH
+    assert getattr(menu, "max_width", CONTEXT_MENU_MIN_WIDTH + 1) > CONTEXT_MENU_MIN_WIDTH
     assert 'new' in menu.__dict__.get('new_submenu_action', Action('')).title
 
 

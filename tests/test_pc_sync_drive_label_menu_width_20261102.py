@@ -90,11 +90,11 @@ def test_pc_click_reselects_launch_first_column_without_fake_path():
 
 
 def test_filesystem_context_width_is_consistent_for_file_folder_and_batch():
-    fn=extract_class_method(APP, 'Launcher', 'show_launch_context_menu')
-    code=ast.get_source_segment(APP, next(n for c in ast.parse(APP).body if isinstance(c,ast.ClassDef) and c.name=='Launcher' for n in c.body if isinstance(n,ast.FunctionDef) and n.name=='show_launch_context_menu'))
-    assert code.count('menu.setMinimumWidth(218)') >= 3  # folder + file + batch
-    assert code.count('menu.setMaximumWidth(225)') >= 3
-    assert 'menu.setMinimumWidth(218)' in APP[APP.index('def show_expanded_background_paste_menu'):]
+    from context_menu_presentation import CONTEXT_MENU_MIN_WIDTH
+    assert CONTEXT_MENU_MIN_WIDTH == 225
+    assert 'menu.setMinimumWidth(218)' not in APP
+    assert 'menu.setMaximumWidth(225)' not in APP
+    assert 'style_context_menu(self, self.launcher.color_theme)' in APP
 
 
 def test_cut_visuals_do_not_reset_uncut_row_foreground():

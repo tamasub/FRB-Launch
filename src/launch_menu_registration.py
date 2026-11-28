@@ -740,6 +740,13 @@ def commit_update(plan):
 
 
 # studio_work_0269 / Move: authoritative parent/order, not filesystem paths.
+def move_operation(page_id, item_id, placement):
+    """One canonical TreeModel Move operation, shared by D&D and sort save."""
+    return {'operation': 'move', 'section_id': SECTION_ID,
+            'targets': [{'id': item_id, 'group_id': page_id}],
+            'placement': dict(placement)}
+
+
 def prepare_move(config_path, studio_root, page_id, item_id, placement, *,
                  protected=(), timeout=40):
     """Preview one reparent/reorder operation through Studio's shared TreeModel.
@@ -796,11 +803,9 @@ def prepare_move(config_path, studio_root, page_id, item_id, placement, *,
         'mode': 'dry_run', 'document_ref': DOCUMENT_REF,
         'base_sha256': hashlib.sha256(raw).hexdigest(),
         'view_def': VIEW_DEF, 'view_id': VIEW_ID,
-        'operations': [{'operation': 'move', 'section_id': SECTION_ID,
-                        'targets': [{'id': item_id, 'group_id': page_id}],
-                        'placement': {'group_id': destination_page,
-                                      'parent_id': parent_id, 'position': position,
-                                      **({'anchor_id': anchor_id} if position != 'end' else {})}}]
+        'operations': [move_operation(page_id, item_id, {
+            'group_id': destination_page, 'parent_id': parent_id, 'position': position,
+            **({'anchor_id': anchor_id} if position != 'end' else {})})]
     }
     config = _delete_trusted_config(filename)
     preview = _invoke_delete_cli(root, config, request, 'dry_run', timeout)

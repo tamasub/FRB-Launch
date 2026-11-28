@@ -96,8 +96,10 @@ def test_menu_hover_dismissal_and_shared_width_contract():
     assert "def mouseMoveEvent(self, event):" in APP
     assert "action is not getattr(self, 'folder_list_action', None)" in APP
     assert 'child.close()' in APP
-    assert "menu.setMinimumWidth(218)" in APP
-    assert "menu.setMaximumWidth(225)" in APP
+    from context_menu_presentation import CONTEXT_MENU_MIN_WIDTH
+    assert CONTEXT_MENU_MIN_WIDTH == 225
+    assert "menu.setMinimumWidth(218)" not in APP
+    assert "menu.setMaximumWidth(225)" not in APP
     assert 'begin_remote_rename_after_menu(p)' in APP
 
 

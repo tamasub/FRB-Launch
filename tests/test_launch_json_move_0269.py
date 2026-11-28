@@ -62,21 +62,22 @@ def test_physical_runtime_and_noncategory_destinations_are_rejected():
     assert exp_folder_placement(leaf) is None
 
 
-def test_virtual_list_header_click_sort_disabled_but_physical_preserved():
+def test_virtual_list_header_click_sort_shared_but_physical_preserved():
     source = (ROOT/'src/expanded_view.py').read_text(encoding='utf-8')
     module = ast.parse(source)
     view = next(c for c in module.body if isinstance(c,ast.ClassDef) and
                 c.name=='ExpandedLauncherView')
     header = next(m for m in view.body if isinstance(m,ast.FunctionDef) and
                   m.name=='_middle_header_clicked')
-    # The very first branch must reject virtual mode; physical path still
-    # enters sort_mode_for_header and set_middle_sort.
+    # Global search must remain isolated; physical path still enters
+    # sort_mode_for_header and set_middle_sort.
     assert isinstance(header.body[0],ast.If)
     assert isinstance(header.body[0].body[0],ast.Return)
     segment = ast.get_source_segment(source,header)
     assert 'sort_mode_for_header' in segment and 'self.set_middle_sort(mode)' in segment
     assert 'rows.sort(key=lambda r: source_order' in source
-    assert 'self.middle.tree.header().setSortIndicatorShown(False)' in source
+    assert 'self.launcher.toggle_launch_sort(scope(self._virtual_directory_node), logical_column)' in segment
+    assert 'header.setSortIndicatorShown(bool(mode))' in source
 
 
 def test_launch_disables_move_during_search_and_keeps_file_copy():
@@ -91,14 +92,14 @@ def test_launch_disables_move_during_search_and_keeps_file_copy():
     assert 'item.parent() is not None' in exp
     assert 'source != active_root' in exp
     assert 'virtual_studio_target(node' in exp
-    assert 'exp_folder_placement(node)' in exp
+    assert 'exp_folder_placement(node, fraction=fraction)' in exp
 
 
 def test_multi_delete_and_move_cli_on_temp_copy(tmp_path):
     studio = os.environ.get('FRB_STUDIO_TEST_ROOT')
     if not studio or not shutil.which('node'):
         pytest.skip('Studio source and Node required')
-    doc = json.loads((ROOT/'config/frb_launch_data.json').read_text('utf-8'))
+    doc = json.loads((ROOT/'defaults/frb_launch_data.template.json').read_text('utf-8'))
     doc['items'].extend([
         {'item_id':'move_a','page_id':'work','parent_item_id':'',
          'item_kind':'category','title':'A','sort_order':990,'enabled':True},
@@ -109,7 +110,9 @@ def test_multi_delete_and_move_cli_on_temp_copy(tmp_path):
         {'item_id':'leaf_test','page_id':'work','parent_item_id':'move_a',
          'item_kind':'command','title':'Leaf','sort_order':990,'enabled':True},
     ])
-    file = tmp_path/'launch.json'
+    shutil.copytree(ROOT/'defs',tmp_path/'defs')
+    (tmp_path/'config').mkdir()
+    file = tmp_path/'config'/'launch.json'
     file.write_text(json.dumps(doc,ensure_ascii=False,indent=2),encoding='utf-8')
     physical = tmp_path/'physical_keep';physical.mkdir()
     (physical/'important.txt').write_text('keep',encoding='utf-8')
@@ -146,7 +149,7 @@ def test_nested_selected_parent_and_child_delete_is_not_double_counted(tmp_path)
     studio = os.environ.get('FRB_STUDIO_TEST_ROOT')
     if not studio or not shutil.which('node'):
         pytest.skip('Studio source and Node required')
-    doc = json.loads((ROOT/'config/frb_launch_data.json').read_text('utf-8'))
+    doc = json.loads((ROOT/'defaults/frb_launch_data.template.json').read_text('utf-8'))
     doc['items'] += [
         {'item_id':'test-parent','page_id':'work','parent_item_id':'',
          'item_kind':'category','title':'Parent','sort_order':990,'enabled':True},
@@ -155,7 +158,9 @@ def test_nested_selected_parent_and_child_delete_is_not_double_counted(tmp_path)
         {'item_id':'test-leaf','page_id':'work','parent_item_id':'test-child',
          'item_kind':'command','title':'Leaf','sort_order':992,'enabled':True},
     ]
-    file=tmp_path/'launch.json'
+    shutil.copytree(ROOT/'defs',tmp_path/'defs')
+    (tmp_path/'config').mkdir()
+    file=tmp_path/'config'/'launch.json'
     file.write_text(json.dumps(doc,ensure_ascii=False),encoding='utf-8')
     plan=prepare_delete_many(file,studio,
                              [('work','test-parent'),('work','test-child')])
@@ -165,3 +170,103 @@ def test_nested_selected_parent_and_child_delete_is_not_double_counted(tmp_path)
     remaining=json.loads(file.read_text('utf-8'))['items']
     assert not any(r.get('item_id') in {'test-parent','test-child','test-leaf'}
                    for r in remaining)
+
+
+@pytest.mark.parametrize('fraction,position,parent,anchor', [
+    (0.0, 'before', 'parent', 'target'),
+    (.29, 'before', 'parent', 'target'),
+    (.30, 'end', 'target', None),
+    (.50, 'end', 'target', None),
+    (.70, 'end', 'target', None),
+    (.71, 'after', 'parent', 'target'),
+    (.99, 'after', 'parent', 'target'),
+])
+def test_exp_category_zones_match_list(fraction, position, parent, anchor):
+    directory = node('parent', kind='category')
+    target = node('target', parent='parent', kind='category')
+    expected = dict(group_id='work', parent_id=parent, position=position)
+    if anchor:
+        expected['anchor_id'] = anchor
+    assert exp_folder_placement(target, fraction=fraction) == expected
+    assert drop_placement(directory, target, fraction=fraction) == expected
+
+
+@pytest.mark.parametrize('fraction', [.1, .5, .9])
+def test_exp_page_heading_is_not_an_item_anchor(fraction):
+    page = dict(source='launch_json', kind='page', page_id='work', item_id='')
+    alias = node('__browser_bookmarks_root', kind='category', page='system')
+    alias['kind'] = 'page'
+    assert exp_folder_placement(page, fraction=fraction) == dict(
+        group_id='work', parent_id='', position='end')
+    assert exp_folder_placement(alias, fraction=fraction) == dict(
+        group_id='system', parent_id='__browser_bookmarks_root', position='end')
+
+
+def test_exp_actual_target_handler_uses_row_zones_and_guards():
+    # Exercise the actual UI routing method without needing Windows or Qt.
+    from types import SimpleNamespace as NS
+    from launch_json_move import move_destination_allowed, registered_root_reorder_placement
+    from launch_virtual_tree import virtual_studio_target
+    from unittest.mock import Mock
+    code = (ROOT/'src/remote_files_explorer.py').read_text('utf-8')
+    method = next(n for n in ast.walk(ast.parse(code)) if isinstance(n, ast.FunctionDef)
+                  and n.name == 'launch_move_target_at')
+    env = dict(MOVE_MIME=MOVE_MIME, decode_source=decode_source,
+               virtual_studio_target=virtual_studio_target,
+               exp_folder_placement=exp_folder_placement,
+               registered_root_reorder_placement=registered_root_reorder_placement,
+               move_destination_allowed=move_destination_allowed, _DATA_ROLE=1)
+    exec(compile(ast.Module(body=[method], type_ignores=[]), 'remote_files_explorer.py', 'exec'), env)
+    def row(i, parent=''):
+        return dict(page_id='work', item_id=i, item_kind='category', parent_item_id=parent)
+    target = node('target', parent='parent', kind='category')
+    index = NS(isValid=lambda: True)
+    tree = NS(indexAt=lambda _: index, visualRect=lambda _: NS(top=lambda: 100, height=lambda: 20),
+              _active_registered_root_drag=None)
+    launcher = NS(launch_json_move_sender_valid=lambda s: s is tree,
+                  pages=[dict(page_id='work')],
+                  authored_items=[row('parent'), row('target','parent'), row('moving','parent'), row('desc','moving')],
+                  launch_sort=NS(mode=Mock(return_value=None)))
+    owner = NS(_launcher=launcher, tree=tree, model=NS(itemFromIndex=lambda _: NS(data=lambda _: {'virtual':target})))
+    mime = NS(hasFormat=lambda k:k==MOVE_MIME, data=lambda _:encode_source('work','moving'))
+    call = lambda y: env[method.name](owner, NS(y=lambda:y), mime, tree)
+    assert call(102) == dict(group_id='work', parent_id='parent', position='before', anchor_id='target')
+    assert call(110) == dict(group_id='work', parent_id='target', position='end')
+    assert call(118) == dict(group_id='work', parent_id='parent', position='after', anchor_id='target')
+    launcher.launch_sort.mode.side_effect=lambda scope: scope==('work','parent')
+    assert call(102) is None and call(118) is None
+    assert call(110)['position']=='end'
+    launcher.launch_sort.mode.side_effect=None
+    target.update(node('desc', parent='moving', kind='category'))
+    assert all(call(y) is None for y in (102,110,118))
+    target.update(node('moving', parent='parent', kind='category'))
+    assert all(call(y) is None for y in (102,110,118))
+
+
+def test_exp_nested_edge_moves_persist_with_real_studio(tmp_path):
+    studio = os.environ.get('FRB_STUDIO_TEST_ROOT')
+    if not studio or not shutil.which('node'):
+        pytest.skip('Studio source and Node required')
+    doc = json.loads((ROOT/'defaults/frb_launch_data.template.json').read_text('utf-8'))
+    for i, (name, parent, kind) in enumerate([
+        ('exp-parent', '', 'category'), ('exp-moving', 'exp-parent', 'category'),
+        ('exp-leaf', 'exp-parent', 'command'), ('exp-target', 'exp-parent', 'category'),
+        ('exp-child', 'exp-moving', 'command'),
+    ]):
+        doc['items'].append(dict(item_id=name,page_id='work',parent_item_id=parent,
+                                 item_kind=kind,title=name,sort_order=990+i,enabled=True))
+    shutil.copytree(ROOT/'defs',tmp_path/'defs')
+    (tmp_path/'config').mkdir()
+    path=tmp_path/'config'/'launch.json'
+    path.write_text(json.dumps(doc,ensure_ascii=False),encoding='utf-8')
+    target=node('exp-target',parent='exp-parent',kind='category')
+    for fraction, expected in [(.9,['exp-leaf','exp-target','exp-moving']),
+                               (.1,['exp-leaf','exp-moving','exp-target'])]:
+        before=path.read_bytes()
+        plan=prepare_move(path,studio,'work','exp-moving',exp_folder_placement(target,fraction=fraction))
+        assert plan and path.read_bytes()==before
+        assert commit_move(plan)['status']=='COMMITTED'
+        rows=json.loads(path.read_text('utf-8'))['items']
+        siblings=sorted((r for r in rows if r.get('page_id')=='work' and r.get('parent_item_id')=='exp-parent'),key=lambda r:r['sort_order'])
+        assert [r['item_id'] for r in siblings]==expected
+        assert next(r for r in rows if r['item_id']=='exp-child')['parent_item_id']=='exp-moving'

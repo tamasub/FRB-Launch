@@ -65,7 +65,8 @@ from launch_virtual_tree import (virtual_list_rows, virtual_lookup_node,
                                  virtual_studio_target)
 from location_model import search_breadcrumb, search_list_rows
 from launch_menu_registration import mime_sources
-from launch_json_move import MOVE_MIME, encode_source, drop_placement
+from launch_json_move import MOVE_MIME, encode_source, decode_source, drop_placement, move_destination_allowed
+from launch_drop_indicator import LaunchDropIndicator
 from launch_appearance import (theme_palette, theme_family, scrollbar_for_theme,
                                history_popup_qss, bookmark_section_colors)
 
@@ -638,6 +639,15 @@ class _SeparatedFileTree(ExternalFileDragTree):
         self.deliberate_blank_selection = False
         self.blank_clicked = None
         self._preview_double_release_pending = False
+        self._launch_drop_indicator = LaunchDropIndicator(self)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        self._launch_drop_indicator.paint()
+
+    def dragLeaveEvent(self, event):
+        self._launch_drop_indicator.clear()
+        super().dragLeaveEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         # Browser bookmarks and authored HTTP(S) URL leaves preview in Files.
@@ -671,7 +681,10 @@ class _SeparatedFileTree(ExternalFileDragTree):
             mime.setData(MOVE_MIME, encode_source(*identity))
             drag = QDrag(self)
             drag.setMimeData(mime)
-            drag.exec(Qt.DropAction.MoveAction, Qt.DropAction.MoveAction)
+            try:
+                drag.exec(Qt.DropAction.MoveAction, Qt.DropAction.MoveAction)
+            finally:
+                self._launch_drop_indicator.clear()
             return
         # Preserve existing COPY drags for real files; they are NEVER Move.
         super().startDrag(supported_actions)
@@ -683,12 +696,18 @@ class _SeparatedFileTree(ExternalFileDragTree):
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat(MOVE_MIME):
-            if self._launch_move_target(event) is not None:
+            placement = self._launch_move_target(event)
+            self._launch_drop_indicator.update(placement, event.position().toPoint())
+            # Accept the trusted drag session even when it enters over an
+            # invalid row. Later dragMove/drop still validate the placement.
+            if placement is not None or (callable(getattr(self, 'launch_move_sender_valid', None))
+                    and self.launch_move_sender_valid(event.source())):
                 event.setDropAction(Qt.DropAction.MoveAction)
                 event.accept()
             else:
                 event.ignore()
             return
+        self._launch_drop_indicator.clear()
         if self._launch_drop_target(event) is not False:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
@@ -697,12 +716,15 @@ class _SeparatedFileTree(ExternalFileDragTree):
 
     def dragMoveEvent(self, event):
         if event.mimeData().hasFormat(MOVE_MIME):
-            if self._launch_move_target(event) is not None:
+            placement = self._launch_move_target(event)
+            self._launch_drop_indicator.update(placement, event.position().toPoint())
+            if placement is not None:
                 event.setDropAction(Qt.DropAction.MoveAction)
                 event.accept()
             else:
                 event.ignore()
             return
+        self._launch_drop_indicator.clear()
         if self._launch_drop_target(event) is not False:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
@@ -710,6 +732,7 @@ class _SeparatedFileTree(ExternalFileDragTree):
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
+        self._launch_drop_indicator.clear()
         if event.mimeData().hasFormat(MOVE_MIME):
             placement = self._launch_move_target(event)
             callback = getattr(self, 'launch_move_drop_handler', None)
@@ -1691,6 +1714,7 @@ class ExpandedLauncherView(QWidget):
         self.middle.tree.launch_move_source_resolver = self._middle_launch_move_source
         self.middle.tree.launch_move_drop_resolver = self._middle_launch_move_target
         self.middle.tree.launch_move_drop_handler = launcher.launch_json_move_drop
+        self.middle.tree.launch_move_sender_valid = launcher.launch_json_move_sender_valid
         # Local, immediate filter; separate from global search and its file index.
         # Preserve the 3-column navigation and right-side chevrons unchanged.
         self._middle_query_directory = None
@@ -1833,6 +1857,8 @@ class ExpandedLauncherView(QWidget):
         header.sectionMoved.connect(
             lambda logical, old, new: self._save_middle_header_state('move', logical))
         header.sectionClicked.connect(self._middle_header_clicked)
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._launch_sort_header_context)
         header.setSortIndicatorShown(True)
         self._update_middle_header_sort()
         # Separate a real 24px Back lane OUTSIDE the QTreeWidget viewport.
@@ -3214,14 +3240,55 @@ class ExpandedLauncherView(QWidget):
     def _middle_header_clicked(self, logical_column):
         if getattr(self, '_main_search_active', False):
             return  # Search result order is managed by the main search header.
-        # Launch JSON order is an editable setting, not an alternate view sort.
-        # Header sorting must never disguise the persisted sort_order while
-        # the user is dragging menu items into a new position.
         if getattr(self, '_virtual_directory_node', None) is not None:
+            from launch_item_sort import scope
+            self.launcher.toggle_launch_sort(scope(self._virtual_directory_node), logical_column)
             return
         mode = sort_mode_for_header(logical_column, self._middle_sort_mode)
         if mode is not None:
             self.set_middle_sort(mode)
+
+    def _launch_sort_header_context(self, point):
+        if getattr(self, '_main_search_active', False):
+            return
+        from launch_item_sort import scope
+        key = scope(getattr(self, '_virtual_directory_node', None))
+        header = self.middle.tree.header()
+        self.launcher.show_launch_sort_context(key, header.mapToGlobal(point), column='list')
+
+    def _update_launch_sort_header(self):
+        mode = self.launcher.launch_sort_mode(self._virtual_directory_node)
+        header = self.middle.tree.header()
+        header.setSortIndicatorShown(bool(mode))
+        if mode:
+            column = 1 if mode.startswith('description') else 2 if mode.startswith('item_kind') else 0
+            header.setSortIndicator(column, Qt.SortOrder.AscendingOrder if mode.endswith('desc')
+                                    else Qt.SortOrder.DescendingOrder)
+        header.setToolTip('ソート中：右クリックで順序保存・解除' if mode else
+                          '列見出しをクリックしてソート（登録順は変更しません）')
+
+    def _refresh_sorted_launch_list(self):
+        # Restore stable IDs, never titles (duplicate titles are legal).
+        if getattr(self, '_main_search_active', False):
+            return
+        tree = self.middle.tree
+        def identity(item):
+            row = self.row_data(item) if item else None
+            return ((row or {}).get('_launch_virtual_node') or {}).get('node_id')
+        current = identity(tree.currentItem())
+        selected = {identity(item) for item in tree.selectedItems()}
+        scroll = tree.verticalScrollBar().value()
+        horizontal = tree.horizontalScrollBar().value()
+        self._fill_middle_from_current()
+        tree.clearSelection()
+        for i in range(tree.topLevelItemCount()):
+            item = tree.topLevelItem(i)
+            if identity(item) == current:
+                tree.setCurrentItem(item)
+            if identity(item) in selected:
+                item.setSelected(True)
+        tree.verticalScrollBar().setValue(scroll)
+        tree.horizontalScrollBar().setValue(horizontal)
 
     def set_middle_sort(self, mode):
         if getattr(self, '_virtual_directory_node', None) is not None:
@@ -3748,11 +3815,12 @@ class ExpandedLauncherView(QWidget):
         virtual = getattr(self, '_virtual_directory_node', None)
         self._set_middle_columns_for_source(virtual is not None)
         if virtual is not None:
-            rows = virtual_list_rows(virtual)
-            # Studio-authored sort_order ALWAYS owns Launch JSON row order.
-            # Search filters may reduce the rows but cannot re-sort them.
+            # Both Exp and List project the same complete sibling order.
+            projected = dict(virtual, children=self.launcher.launch_sort_children(virtual))
+            rows = virtual_list_rows(projected)
             source_order = {row['_launch_virtual_node']['node_id']: i
                             for i, row in enumerate(rows)}
+            self._update_launch_sort_header()
             rows = filter_sort_folder_rows(
                 rows, self.middle_search.text(), self._middle_sort_mode)
             rows.sort(key=lambda r: source_order[
@@ -4096,7 +4164,6 @@ class ExpandedLauncherView(QWidget):
         self._set_middle_columns_for_source(virtual is not None)
         if virtual is not None:
             # This is a *display* breadcrumb, not an editable OS pathname.
-            self.middle.tree.header().setSortIndicatorShown(False)
             self.middle.label.setText(virtual['title'])
             self.address_bar.set_logical_directory(
                 self._virtual_breadcrumb_segments(virtual))
@@ -4123,6 +4190,7 @@ class ExpandedLauncherView(QWidget):
         header_getter = getattr(self.middle.tree, 'header', None)
         if callable(header_getter):
             header_getter().setSortIndicatorShown(True)
+            header_getter().setToolTip('')
         current = self.path[-1] if self.path else None
         self.middle.label.setText(current['title'] if current else 'フォルダーを選択')
         physical = row_directory(current, self.launcher.expander().expand)
@@ -8299,7 +8367,7 @@ class ExpandedLauncherView(QWidget):
             aligned = bool(matched) or aligned
         return aligned
 
-    def reload_embedded_files_exp_roots(self, *, preserve_state=False):
+    def reload_embedded_files_exp_roots(self, *, preserve_state=False, align_location=True):
         """Rebase the inline tree on authored roots, not the current folder.
 
         Exp selection and branch expansion are separate from the breadcrumb;
@@ -8320,8 +8388,9 @@ class ExpandedLauncherView(QWidget):
         # Expanded/collapsed branches may be restored, but the highlighted
         # Exp node MUST correspond to the currently displayed List/breadcrumb.
         # This also works before the window first becomes visible.
-        self.align_files_exp_with_location(
-            panel, expand=getattr(self.launcher, 'exp_auto_expand', False))
+        if align_location:
+            self.align_files_exp_with_location(
+                panel, expand=getattr(self.launcher, 'exp_auto_expand', False))
         return True
 
     def apply_remote_15_lane_mode(self):
@@ -8511,6 +8580,7 @@ class ExpandedLauncherView(QWidget):
         if (self._workspace_mode != 'files' or
                 not isinstance(self._virtual_directory_node, dict) or
                 self.middle_search.text().strip() or
+                self.launcher.launch_sort_mode(self._virtual_directory_node) or
                 len(self.middle.tree.selectedItems()) > 1):
             return None
         node = (self.row_data(item) or {}).get('_launch_virtual_node') if item else None
@@ -8520,6 +8590,7 @@ class ExpandedLauncherView(QWidget):
         if (self._workspace_mode != 'files' or
                 not isinstance(self._virtual_directory_node, dict) or
                 self.middle_search.text().strip() or
+                self.launcher.launch_sort_mode(self._virtual_directory_node) or
                 not mime.hasFormat(MOVE_MIME) or
                 not self.launcher.launch_json_move_sender_valid(sender)):
             return None
@@ -8539,7 +8610,11 @@ class ExpandedLauncherView(QWidget):
             fraction = (point.y() - rect.top()) / max(1, rect.height())
         else:
             fraction = 0.5
-        return drop_placement(current, hovered, fraction=fraction)
+        placement = drop_placement(current, hovered, fraction=fraction)
+        if placement is None or self.launcher.launch_sort.mode((placement['group_id'], placement['parent_id'])):
+            return None
+        return placement if move_destination_allowed(
+            decode_source(mime.data(MOVE_MIME)), placement, self.launcher.authored_items) else None
 
     def _middle_launch_drop_target(self, point, mime):
         """Only a visible authored category or blank space of that category."""

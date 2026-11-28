@@ -48,5 +48,7 @@ def test_main_creates_and_closes_splash_only_for_visible_startup():
     assert "startup_splash = LaunchStartupSplash(load_startup_splash_light())" in rendered
     assert 'startup_splash.show()' in rendered
     assert 'app.processEvents()' in rendered
-    assert 'QTimer.singleShot(0, close_startup_splash)' in rendered
+    normal = next(n for n in main.body if isinstance(n, ast.If) and ast.unparse(n.test) == 'requested_jump_item')
+    normal_body = ast.unparse(normal.orelse[0])
+    assert normal_body.index('close_startup_splash()') < normal_body.index('window.summon()') < normal_body.index('request_executable_open_focus(')
     assert "else:\n        close_startup_splash()" in rendered

@@ -34,6 +34,9 @@ from launch_json_move import (MOVE_MIME, encode_source, decode_source,
                               exp_folder_placement, registered_root_reorder_placement)
 from registered_root_studio import verified_registered_root, authored_files_root_identity
 
+from launch_drop_indicator import LaunchDropIndicator
+from launch_json_move import move_destination_allowed
+
 _DATA_ROLE = Qt.ItemDataRole.UserRole + 1
 _LOADED_ROLE = Qt.ItemDataRole.UserRole + 2
 _NORMAL_ICON_ROLE = Qt.ItemDataRole.UserRole + 3
@@ -62,6 +65,15 @@ class FilesExpWheelTree(QTreeView):
         self.current_outline_color = QColor('#8fc7ab')
         self._active_registered_root_drag = None
         self._active_page_root_drag = None
+        self._launch_drop_indicator = LaunchDropIndicator(self)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        self._launch_drop_indicator.paint()
+
+    def dragLeaveEvent(self, event):
+        self._launch_drop_indicator.clear()
+        super().dragLeaveEvent(event)
 
     def _registration_target(self, pos, mime):
         panel = self.parentWidget()
@@ -90,6 +102,7 @@ class FilesExpWheelTree(QTreeView):
                 drag.exec(Qt.DropAction.MoveAction, Qt.DropAction.MoveAction)
             finally:
                 self._active_page_root_drag = None
+                self._launch_drop_indicator.clear()
             return
         source = (panel._launcher.launch_json_move_source(node)
                   if panel is not None and panel._launcher is not None else None)
@@ -109,6 +122,7 @@ class FilesExpWheelTree(QTreeView):
             drag.exec(Qt.DropAction.MoveAction, Qt.DropAction.MoveAction)
         finally:
             self._active_registered_root_drag = None
+            self._launch_drop_indicator.clear()
 
     def _launch_move_target(self, event):
         panel = self.parentWidget()
@@ -124,19 +138,26 @@ class FilesExpWheelTree(QTreeView):
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat(PAGE_MOVE_MIME):
-            if self._page_move_target(event) is not None:
+            placement = self._page_move_target(event)
+            self._launch_drop_indicator.update(placement, event.position().toPoint())
+            if placement is not None or (event.source() is self and self._active_page_root_drag):
                 event.setDropAction(Qt.DropAction.MoveAction)
                 event.accept()
             else:
                 event.ignore()
             return
         if event.mimeData().hasFormat(MOVE_MIME):
-            if self._launch_move_target(event) is not None:
+            placement = self._launch_move_target(event)
+            self._launch_drop_indicator.update(placement, event.position().toPoint())
+            launcher = getattr(self.parentWidget(), '_launcher', None)
+            if placement is not None or (launcher is not None and
+                    launcher.launch_json_move_sender_valid(event.source())):
                 event.setDropAction(Qt.DropAction.MoveAction)
                 event.accept()
             else:
                 event.ignore()
             return
+        self._launch_drop_indicator.clear()
         if self._registration_target(event.position().toPoint(), event.mimeData()) is not False:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
@@ -145,19 +166,24 @@ class FilesExpWheelTree(QTreeView):
 
     def dragMoveEvent(self, event):
         if event.mimeData().hasFormat(PAGE_MOVE_MIME):
-            if self._page_move_target(event) is not None:
+            placement = self._page_move_target(event)
+            self._launch_drop_indicator.update(placement, event.position().toPoint())
+            if placement is not None:
                 event.setDropAction(Qt.DropAction.MoveAction)
                 event.accept()
             else:
                 event.ignore()
             return
         if event.mimeData().hasFormat(MOVE_MIME):
-            if self._launch_move_target(event) is not None:
+            placement = self._launch_move_target(event)
+            self._launch_drop_indicator.update(placement, event.position().toPoint())
+            if placement is not None:
                 event.setDropAction(Qt.DropAction.MoveAction)
                 event.accept()
             else:
                 event.ignore()
             return
+        self._launch_drop_indicator.clear()
         if self._registration_target(event.position().toPoint(), event.mimeData()) is not False:
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
@@ -165,6 +191,7 @@ class FilesExpWheelTree(QTreeView):
             event.ignore()
 
     def dropEvent(self, event):
+        self._launch_drop_indicator.clear()
         if event.mimeData().hasFormat(PAGE_MOVE_MIME):
             placement = self._page_move_target(event)
             panel = self.parentWidget()
@@ -621,7 +648,14 @@ class RemoteFilesExplorer(QWidget):
         self._visible_refresh_timer.setInterval(1000)
         self._visible_refresh_timer.timeout.connect(self._flush_visible_exp_auto_refresh)
         self.tree.setItemDelegate(FilesExpRenameDelegate(self.tree))
-        self.tree.setHeaderHidden(True)
+        # Exp has one real column. Its header sorts the selected authored
+        # folder's immediate children (not the mixed physical/Page roots).
+        self.tree.setHeaderHidden(False)
+        self.tree.header().setSectionsClickable(True)
+        self.tree.header().setSortIndicatorShown(False)
+        self.tree.header().sectionClicked.connect(self._launch_sort_header_clicked)
+        self.tree.header().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.header().customContextMenuRequested.connect(self._launch_sort_header_context)
         # Narrower than the Qt default, but leave room for arrows and icons.
         self.tree.setIndentation(18)
         self.tree.setAnimated(True)
@@ -1615,6 +1649,36 @@ class RemoteFilesExplorer(QWidget):
             return True
         return False
 
+    def _update_launch_sort_header(self):
+        from launch_item_sort import scope, MODES
+        node = self.remote_current_virtual_node()
+        key = scope(node)
+        launcher = self._launcher
+        eligible = bool(launcher is not None and key and launcher.launch_sort_eligible(key))
+        mode = launcher.launch_sort_mode(node) if eligible else None
+        header = self.tree.header()
+        label = '配下：' + (MODES.get(mode) or '通常順') if eligible else 'フォルダー'
+        self.model.setHeaderData(0, Qt.Orientation.Horizontal, label)
+        header.setSortIndicatorShown(bool(mode and mode.startswith('name')))
+        if mode and mode.startswith('name'):
+            header.setSortIndicator(0, Qt.SortOrder.AscendingOrder if mode.endswith('desc')
+                                    else Qt.SortOrder.DescendingOrder)
+        header.setToolTip('選択中のフォルダー配下を名前順にソート。保存・解除は右クリック。'
+                          if eligible else '物理フォルダー・Page全体の順序は変更しません。')
+
+    def _launch_sort_header_clicked(self, column):
+        from launch_item_sort import scope
+        key = scope(self.remote_current_virtual_node())
+        if column == 0 and self._launcher is not None and self._launcher.launch_sort_eligible(key):
+            self._selection_timer.stop()
+            self._launcher.toggle_launch_sort(key, 0)
+
+    def _launch_sort_header_context(self, point):
+        from launch_item_sort import scope
+        if self._launcher is not None:
+            self._launcher.show_launch_sort_context(scope(self.remote_current_virtual_node()),
+                self.tree.header().mapToGlobal(point), column='exp')
+
     def _selection_changed(self, index, _previous):
         """Debounce Exp's selection into a breadcrumb/List *content* update.
 
@@ -1622,6 +1686,7 @@ class RemoteFilesExplorer(QWidget):
         after 130 ms without any further movement. It does NOT select List as
         the operating column. Programmatic sync/restore is not navigation.
         """
+        self._update_launch_sort_header()
         self._schedule_tree_state_save()
         if self._syncing_directory or getattr(self, '_restoring_tree', False):
             return
@@ -2118,8 +2183,8 @@ class RemoteFilesExplorer(QWidget):
         index = self.tree.indexAt(local_pos)
         item = self.model.itemFromIndex(index) if index.isValid() else None
         target = self.page_root_identity(item) if item is not None else None
-        if index.isValid() and target is None:
-            return None  # Files roots, PC, nested menu folders are excluded
+        if index.isValid() and (target is None or target == source):
+            return None  # Files roots, PC, nested menu folders and self are excluded
         fraction = 0.5
         if index.isValid():
             rect = self.tree.visualRect(index)
@@ -2127,7 +2192,7 @@ class RemoteFilesExplorer(QWidget):
         return page_root_reorder_placement(source, target, fraction=fraction)
 
     def launch_move_target_at(self, local_pos, mime, sender):
-        """JSON Move only: registered roots reorder; virtual folders reparent.
+        """JSON Move only: registered roots reorder; virtual categories insert/reparent.
 
         A real filesystem descendant (or PC) can NEVER be an origin or a
         destination, regardless of its depth, name, icon or physical path.
@@ -2155,11 +2220,12 @@ class RemoteFilesExplorer(QWidget):
             if index.isValid():
                 rect = self.tree.visualRect(index)
                 fraction = (local_pos.y() - rect.top()) / max(1, rect.height())
-            return registered_root_reorder_placement(
+            placement = registered_root_reorder_placement(
                 source, target, page_id=page, parent_id=parent,
                 fraction=fraction)
-        # All other virtual Move behavior is unchanged; registered real-path
-        # shortcuts are never targets for a virtual folder reparent.
+            return placement if move_destination_allowed(source, placement, launcher.authored_items) else None
+        # Virtual categories share List row zones; registered real-path
+        # shortcuts remain outside this destination contract.
         if not index.isValid():
             return None
         data = item.data(_DATA_ROLE) if item is not None else None
@@ -2168,7 +2234,12 @@ class RemoteFilesExplorer(QWidget):
                 not virtual_studio_target(node, launcher.pages,
                                           launcher.authored_items)):
             return None
-        return exp_folder_placement(node)
+        rect = self.tree.visualRect(index)
+        fraction = (local_pos.y() - rect.top()) / max(1, rect.height())
+        placement = exp_folder_placement(node, fraction=fraction)
+        if placement and launcher.launch_sort.mode((placement['group_id'], placement['parent_id'])):
+            return None
+        return placement if move_destination_allowed(source, placement, launcher.authored_items) else None
 
     def registration_target_at(self, local_pos, mime):
         """Return JSON identity, None for blank root, False for forbidden."""
@@ -2253,7 +2324,9 @@ class RemoteFilesExplorer(QWidget):
             return
         virtual = data.get('virtual')
         if virtual is not None:
-            for child in virtual_exp_folders(virtual):
+            children = (self._launcher.launch_sort_children(virtual)
+                        if self._launcher is not None else virtual.get('children', ()))
+            for child in virtual_exp_folders(dict(virtual, children=children)):
                 self._append_virtual(item, child)
             if virtual.get('kind') == 'linked_directory':
                 path = data.get('linked_path')

@@ -107,6 +107,7 @@ from launch_menu_registration import (RegistrationError, category_record, commit
     studio_core_root)
 from launch_virtual_tree import virtual_item_identity
 from launch_menu_copy import COPY_MIME, read_copy_many, commit_copy, snapshot_roots, common_parent
+from launch_item_sort import SortSession, MODES as LAUNCH_SORT_MODES, scope as launch_sort_scope, commit_sorted_order
 from launch_json_move import (MOVE_MIME, decode_source,
                               PAGE_MOVE_MIME, decode_page_source)
 from context_menu_icons import context_action_icon
@@ -1019,7 +1020,7 @@ class CascadeMenu(OrderDragMixin,QMenu):
                     if action is not self.filter_action]
         if len(original) < 2:
             return
-        original_width = self.sizeHint().width()
+        original_width = max(self.sizeHint().width(), self.minimumWidth())
         self._scroll_actions = original
         for action in original:
             self.removeAction(action)  # Keep QAction objects and callbacks alive.
@@ -1107,11 +1108,11 @@ class CascadeMenu(OrderDragMixin,QMenu):
         row_count = sum(1 for action in self.actions() if not action.isSeparator())
         estimated_height = row_count * max(32, self.fontMetrics().height() + 18) + 12
         requested_height = max(raw_height, estimated_height) if not isinstance(self, AppCascadeMenu) else raw_height
-        placement = place_popup(pos.x(), pos.y(), self.sizeHint().width(), requested_height,
+        placement = place_popup(pos.x(), pos.y(), max(self.sizeHint().width(), self.minimumWidth()), requested_height,
                                 rect.left(), bound_top, rect.right()+1, bound_bottom)
         if placement.scroll and self.scroll_tree is None and not isinstance(self, AppCascadeMenu):
             self._enable_scroll_tree(placement.height)
-            placement = place_popup(pos.x(), pos.y(), self.sizeHint().width(),
+            placement = place_popup(pos.x(), pos.y(), max(self.sizeHint().width(), self.minimumWidth()),
                                     self.sizeHint().height(), rect.left(), bound_top,
                                     rect.right()+1, bound_bottom)
         target = QPoint(placement.x, placement.y)
@@ -3075,17 +3076,21 @@ class NormalWindowClickActivationFilter(QObject):
         before = windows.foreground()
         from obsidian_popout_activation_trace import launch_click_needs_zorder_repair
         stale_obsidian = launch_click_needs_zorder_repair(hwnd)
-        if before and (before != hwnd or stale_obsidian):
+        if before:
             def on_explicit_click(fg=before, stale=stale_obsidian):
-                # The mouse press was physically delivered to this Launcher.
-                # Its foreground HWND may ALREADY be Launch after Obsidian ×,
-                # despite Obsidian remaining visually above it. Repair that
-                # specific stale Z-order as well as the existing normal case.
-                if fg != hwnd:
+                if (not qt_object_is_valid(launcher)
+                        or not launcher.isVisible() or launcher.isMinimized()
+                        or launcher.dismiss_on_outside_click):
+                    return
+                # The actual click may already have activated Launch without
+                # moving it above Chrome. Do not require foreground mismatch.
+                if windows.foreground() not in (fg, hwnd):
+                    return  # A different window has since received focus.
+                if windows.foreground() != hwnd:
                     launcher.restore_keyboard_focus(fg, reason='normal_window_click',
                                                     restore_current=False)
-                if stale and not launch_click_needs_zorder_repair(hwnd):
-                    return  # State changed since press; don't steal focus.
+                if windows.foreground() not in (fg, hwnd):
+                    return
                 raised = windows.raise_normal_window(hwnd)
                 DIAG.info('NORMAL_CLICK_ZORDER raised=%s foreground=%s obsidian_stale=%s',
                           raised, windows.foreground(), stale)
@@ -3135,6 +3140,7 @@ class Launcher(QWidget):
         self.file_index_signals.failed.connect(self.file_index_failed)
         self.file_index_settings = file_index.load_options(self.file_index_options_path)
         self.apps_timer=QTimer(self);self.apps_timer.setInterval(150);self.apps_timer.timeout.connect(self.poll_apps)
+        self.launch_sort = SortSession()
         self.data = None; self.authored_items = []; self.mtime = None; self.config_size = None; self.target = 0; self.busy = False
         # A Qt item activation on double-click happens on the second DOWN.
         # Defer launching until its matching UP, otherwise Windows can revoke
@@ -7035,6 +7041,119 @@ class Launcher(QWidget):
             self.error('Exp Pageの順序変更失敗: ' + str(exc))
             return False
 
+    def launch_sort_eligible(self, key):
+        if not key or key in self._launch_copy_protected():
+            return False
+        try:
+            owner = eligible_parent({'pages': self.pages, 'items': self.authored_items}, *key)
+            return owner.get('launch_source') not in ('installed_apps', 'browser_bookmarks')
+        except RegistrationError:
+            return False
+
+    def launch_sort_node(self, key):
+        if not self.launch_sort_eligible(key):
+            return None
+        node = virtual_lookup_node(self.pages, self.authored_items, *key,
+                                   (self.data or {}).get('items', ()))
+        return node if launch_sort_scope(node) == key else None
+
+    def launch_sort_mode(self, node):
+        return self.launch_sort.mode(launch_sort_scope(node))
+
+    def launch_sort_children(self, node):
+        return self.launch_sort.children(node)
+
+    def _launch_sort_filtered(self, key):
+        view = getattr(self, 'expanded_view', None)
+        return bool(view is not None and
+                    launch_sort_scope(getattr(view, '_virtual_directory_node', None)) == key
+                    and view.middle_search.text().strip())
+
+    def _refresh_launch_sort_views(self, key):
+        # Reuse each Exp's state-preserving rebuild, not a new navigation or
+        # a JSON reload. Sorting alone must never write the config document.
+        view = getattr(self, 'expanded_view', None)
+        if view is not None and getattr(view, '_embedded_files_exp_roots_ready', False):
+            view.reload_embedded_files_exp_roots(preserve_state=True, align_location=False)
+            view.embedded_files_exp.finish_restoring_tree_scroll()
+        panel = getattr(getattr(self, 'remote_window', None), 'files_exp_panel', None)
+        if panel is not None:
+            panel._save_tree_state()
+            panel.set_roots(self._remote_files_first_column_rows(), self.expander().expand)
+            panel.restore_previous_tree_state()
+            panel.finish_restoring_tree_scroll()
+        if view is not None and launch_sort_scope(getattr(view, '_virtual_directory_node', None)) == key:
+            view._refresh_sorted_launch_list()
+
+    def set_launch_sort(self, key, mode):
+        if self.launch_sort_node(key) is None or not self.launch_sort.set(key, mode):
+            return False
+        self._refresh_launch_sort_views(key)
+        return True
+
+    def toggle_launch_sort(self, key, column):
+        mode = self.launch_sort.toggle(key, column)
+        return self.set_launch_sort(key, mode) if mode is not None else False
+
+    def save_launch_sort(self, key):
+        if self._launch_sort_filtered(key) or not self.launch_sort.mode(key):
+            return False
+        node = self.launch_sort_node(key)
+        if node is None:
+            return False
+        try:
+            ids = [child['item_id'] for child in self.launch_sort.children(node)]
+            root = studio_core_root(LAUNCH_HOME, self.expander().values.get('studio_root', ''))
+            expected_mtime = self.mtime
+            protected = self._launch_copy_protected()
+            result = processing_display(FilesOperationProgress).run_background(
+                lambda: commit_sorted_order(CONFIG, root, key, ids,
+                    expected_mtime=expected_mtime, excluded_id=protected[0][1],
+                    protected=protected), MESSAGE, verb='Launchメニュー表示順保存', parent=self)
+            # Only a successful commit (or verified no-op) exits Sort mode.
+            self.launch_sort.set(key, None)
+            if result is not None:
+                self.reload(force=True)
+            else:
+                self._refresh_launch_sort_views(key)
+            self.info_notice('Launchメニューの表示順を保存しました。')
+            return True
+        except (RegistrationError, OSError, ValueError, RuntimeError) as exc:
+            self.error('Launchメニュー表示順保存失敗: ' + str(exc))
+            return False
+
+    def _add_launch_sort_actions(self, menu, key):
+        if not self.launch_sort_eligible(key):
+            return
+        current = self.launch_sort.mode(key)
+        menu.addSeparator()
+        # Native QAction submenu: the existing terminal-menu / wheel
+        # controller handles navigation and closes the whole selection on a leaf.
+        # Keep save and reset directly accessible from the parent menu.
+        sort_menu = menu.addMenu('ソート')
+        sort_menu.setIcon(context_action_icon('sort_desc' if (current or '').endswith('desc') else 'sort_asc'))
+        for column in (0, 1, 2):
+            mode = self.launch_sort.toggle(key, column)
+            action = sort_menu.addAction(LAUNCH_SORT_MODES[mode])
+            action.setIcon(context_action_icon('sort_desc' if mode.endswith('desc') else 'sort_asc'))
+            action.triggered.connect(lambda checked=False, m=mode: self.set_launch_sort(key, m))
+        save = menu.addAction('現在の順序を保存')
+        save.setIcon(context_action_icon('save_order'))
+        save.setEnabled(bool(current) and not self._launch_sort_filtered(key))
+        save.triggered.connect(lambda checked=False: self.save_launch_sort(key))
+        reset = menu.addAction('ソート解除')
+        reset.setIcon(context_action_icon('refresh_directory'))
+        reset.setEnabled(bool(current))
+        reset.triggered.connect(lambda checked=False: self.set_launch_sort(key, None))
+
+    def show_launch_sort_context(self, key, point, *, column):
+        if not self.launch_sort_eligible(key):
+            return False
+        menu = self._create_files_context_menu(self)
+        self._add_launch_sort_actions(menu, key)
+        self._show_launch_json_context_popup(menu, point, column=column)
+        return True
+
     def launch_json_move_source(self, node):
         """Resolve drag origin by authored JSON ID; never by filesystem path."""
         if (not isinstance(node, dict) or node.get('runtime_catalog') or
@@ -7048,6 +7167,9 @@ class Launcher(QWidget):
         guarded = (str(options.get('page_id') or 'system'),
                    str(options.get('files_item_id') or 'folders'))
         identity = (target['page_id'], target['item_id'])
+        row = self._launch_copy_row(*identity)
+        if row is not None and self.launch_sort.mode((identity[0], row.get('parent_item_id') or '')):
+            return None
         return identity if identity != guarded else None
 
     def launch_json_move_sender_valid(self, widget):
@@ -7067,6 +7189,8 @@ class Launcher(QWidget):
             return False
         source = decode_source(mime.data(MOVE_MIME))
         if not source or not isinstance(placement, dict):
+            return False
+        if self.launch_sort.mode((placement.get('group_id'), placement.get('parent_id') or '')):
             return False
         # Dragging onto oneself is a harmless gesture, not a cycle error or
         # an unnecessary rewrite of the user's configuration.
@@ -7386,6 +7510,32 @@ class Launcher(QWidget):
             return True  # Never treat an authored virtual folder as a filesystem path.
         return False
 
+    def _add_registered_filesystem_open_action(self, menu, row):
+        """Reuse the physical context-menu definition and its action dispatcher.
+
+        The row remains Studio-owned; only this read-only OS navigation verb
+        is exposed, never filesystem rename/delete/cut for a JSON registration.
+        """
+        from context_menu_resolver import registered_filesystem_target
+        target = registered_filesystem_target(row, lambda value: self.expander().expand(value))
+        if target is None:
+            return
+        kind, path = target
+        action_id = 'open_parent_folder' if kind == 'file' else 'open_explorer'
+        try:
+            definitions = load_context_menus(CONTEXT_MENU_OPTIONS)[kind]
+        except (OSError, ValueError, KeyError):
+            return
+        definition = next((d for d in definitions if d.get('action_id') == action_id), None)
+        if definition is None:
+            return  # Respect the same enabled/disabled menu JSON as real Files.
+        menu.addSeparator()
+        action = menu.addAction(definition['title'])
+        action.setIcon(context_action_icon(action_id))
+        action.setIconVisibleInMenu(True)
+        action.triggered.connect(lambda checked=False, a=action_id, p=path, k=kind:
+                                 self.perform_filesystem_context_action(a, p, k))
+
     def show_virtual_launch_context(self, identity, point, *, list_context=False,
                                     return_menu=False):
         """Offer Studio Properties for authored virtual Page/item identities.
@@ -7446,6 +7596,15 @@ class Launcher(QWidget):
                           if list_context and target['kind'] == 'item' else None)
             self._add_launch_copy_actions(menu, target['page_id'], target.get('item_id', ''),
                                           identities=identities)
+            if target_row is not None and (identities is None or len(identities) == 1):
+                self._add_registered_filesystem_open_action(menu, target_row)
+            view = getattr(self, 'expanded_view', None)
+            if list_context:
+                sort_key = (launch_sort_scope(getattr(view, '_virtual_directory_node', None))
+                            if not getattr(view, '_main_search_active', False) else None)
+            else:
+                sort_key = (target['page_id'], target.get('item_id') or '') if is_category else None
+            self._add_launch_sort_actions(menu, sort_key)
         reference = menu.addAction('JSON参照IDをコピー')
         reference.setIcon(context_action_icon('copy'))
         reference.setEnabled(bool(item_id) and len(selected_unregister) <= 1)
@@ -9985,6 +10144,14 @@ class Launcher(QWidget):
             self.activateWindow()
             if restore_current:
                 self.restore_last_current()
+        if (reason.startswith('exe_') and not self.dismiss_on_outside_click
+                and self.isVisible() and not self.isMinimized()):
+            candidates = (allowed if isinstance(allowed, (tuple, list, set, frozenset))
+                          else (allowed,))
+            if windows.foreground() in (hwnd, *candidates):
+                raised = windows.raise_normal_window(hwnd)
+                DIAG.info('EXE_OPEN_ZORDER reason=%s raised=%s foreground=%s',
+                          reason, raised, windows.foreground())
         DIAG.info('KEYBOARD_FOCUS reason=%s success=%s before=%s after=%s restored_area=%s',
                   reason, active, before, windows.foreground(), self._last_focus_area)
 
@@ -13851,10 +14018,7 @@ class Launcher(QWidget):
             self.error('操作対象のフォルダーが見つかりません: ' + target_directory)
             return False
         menu = self._create_files_context_menu(self)
-        # The ordinary Launch Files-background menu and Files Exp's Remote
-        # menu share the same deliberate compact width.
-        menu.setMinimumWidth(218)
-        menu.setMaximumWidth(225)
+        # Width floor is owned by the shared context-menu presentation.
         if remote_folder_list:
             if explicit_target is None:
                 menu = self._apply_remote_popup_bounds(menu)
@@ -13863,10 +14027,6 @@ class Launcher(QWidget):
             menu.remote_target_directory = explicit_target
             folder_list_action = menu.addAction('Filesリスト')
             menu.folder_list_action = folder_list_action
-            # Compact enough for the short caption without squeezing the
-            # longest actual filesystem action ('クラウドリンクのコピー').
-            menu.setMinimumWidth(218)
-            menu.setMaximumWidth(225)
             folder_list_action.setIcon(self.file_icons.icon(QFileInfo(target_directory)))
             folder_list_action.setData({'item_kind': 'category', 'item_id': 'remote-folder-list'})
             menu.openers[folder_list_action] = (
@@ -14112,6 +14272,7 @@ class Launcher(QWidget):
             canonical = authored_cascade_row(row, self.authored_items)
             if canonical is not None:
                 self._add_launch_copy_actions(menu, canonical['page_id'], canonical['item_id'])
+                self._add_registered_filesystem_open_action(menu, canonical)
         elif origin in ('file', 'folder'):
             # The expanded middle pane passes its actual selection, rather
             # than silently acting on the one row that was right-clicked.
@@ -14146,9 +14307,6 @@ class Launcher(QWidget):
                 self.pending_menu_item = None
                 self._launch_context_menu = menu
                 menu.aboutToHide.connect(lambda m=menu: self._forget_launch_context_menu(m))
-                # A mixed file/folder selection uses the same compact width.
-                menu.setMinimumWidth(218)
-                menu.setMaximumWidth(225)
                 if return_menu:
                     return menu
                 self._wire_hybrid_context_menu(
@@ -14162,10 +14320,6 @@ class Launcher(QWidget):
                 return False
             menu = self._create_files_context_menu(
                 context_parent if context_parent is not None else self)
-            if origin == 'folder':
-                # Match the compact 218-225px Remote / Files Exp menu.
-                menu.setMinimumWidth(218)
-                menu.setMaximumWidth(225)
             from commander.viewdef import companion_viewdef
             from script_execution import SCRIPT_ACTIONS, supports_script
             allowed = {d['action_id'] for d in actions if d.get('action_id')
@@ -14264,11 +14418,6 @@ class Launcher(QWidget):
             # its selected leaf; never position it as a detached window.
             return menu
         self._launch_context_menu = menu
-        if origin in ('folder', 'file'):
-            # One width contract for files and folders, regardless of whether
-            # a menu originates in Files, Remote, or Files Exp.
-            menu.setMinimumWidth(218)
-            menu.setMaximumWidth(225)
         # Do not keep a stale Python wrapper after a cascade tool-window is
         # closed/deleted. Hover polling must not ask a deleted QMenu if visible.
         if hasattr(menu, 'aboutToHide'):
@@ -15633,12 +15782,19 @@ def main():
         """
         after = windows.foreground()
         expected = (before, after)
+        input_tick = windows.last_user_input_tick()
+
+        def complete_open(why, keep):
+            # Do not re-raise over a newer user operation (including a click
+            # within the same Chrome window) while the deferred retry waits.
+            if input_tick is not None and windows.last_user_input_tick() != input_tick:
+                return
+            window.restore_keyboard_focus(expected, why, restore_current=keep)
+
         for delay, suffix, restore in ((0, 'first', True),
                                        (120, 'retry', False)):
-            QTimer.singleShot(delay, lambda target=expected,
-                              why=f'{reason}_{suffix}', keep=restore:
-                              window.restore_keyboard_focus(
-                                  target, why, restore_current=keep))
+            QTimer.singleShot(delay, lambda why=f'{reason}_{suffix}', keep=restore:
+                              complete_open(why, keep))
 
     def finish_ipc(sock):
         if sock not in pending_ipc:
@@ -15683,9 +15839,11 @@ def main():
         # Reuse the former --preview path, including guarded focus recovery.
         # A Jump List invocation already has its own targeted opening above.
         initial_foreground = windows.foreground()
+        # Close the non-activating splash before showing/activating the main
+        # window; a later splash close must not undo the foreground handoff.
+        close_startup_splash()
         window.summon()
         request_executable_open_focus(initial_foreground, 'exe_startup')
-        QTimer.singleShot(0, close_startup_splash)
     else:
         close_startup_splash()
     # Report only after initialization and once Qt starts dispatching events.

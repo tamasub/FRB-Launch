@@ -124,15 +124,16 @@ def test_first_launch_click_repairs_stale_zorder_even_if_already_foreground(monk
     assert launcher.restore_keyboard_focus.call_count == 0
     assert any(ev == 'launch_activation_repair_result' and
                kw.get('obsidian_stale') for ev, kw in calls)
-    # Without the specific mismatch, no activation repair is scheduled.
+    # Even without Obsidian-specific mismatch, a delivered normal-window
+    # click may need generic Z-order repair (Chrome can cover Launch).
     raised.clear(); queue.clear(); stale['value'] = False
     assert method(NS(launcher=launcher), Widget(), event) is False
     for callback in queue:
         callback()
-    assert not raised
+    assert raised == [100]
 
 
-def test_stale_zorder_must_still_exist_at_deferred_repair(monkeypatch):
+def test_explicit_click_repairs_even_if_obsidian_stale_flag_clears(monkeypatch):
     calls, queue = [], []
     monkeypatch.setattr(trace, 'active', lambda: True)
     monkeypatch.setattr(trace, 'record', lambda *a, **kw: None)
@@ -155,7 +156,7 @@ def test_stale_zorder_must_still_exist_at_deferred_repair(monkeypatch):
     method(NS(launcher=launcher), Widget(), NS(type=lambda: 'mouse'))
     stale['value'] = False
     for callback in queue: callback()
-    assert not calls
+    assert calls == [100]
 
 
 def test_popout_activation_callback_is_post_close_and_obsidian_only():

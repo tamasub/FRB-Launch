@@ -4,7 +4,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from context_menu_presentation import style_context_menu
+from context_menu_presentation import style_context_menu, CONTEXT_MENU_MIN_WIDTH
 from launch_appearance import context_menu_spacing_qss
 
 
@@ -13,17 +13,27 @@ class FakeAction:
         self.icon = icon
         self.submenu = menu
 
+    def menu(self):
+        return self.submenu
+
 
 class FakeMenu:
     def __init__(self, actions=()):
         self._actions = list(actions)
         self.qss = ''
+        self._min_width = 0
 
     def actions(self):
         return self._actions
 
     def setStyleSheet(self, qss):
         self.qss = qss
+
+    def minimumWidth(self):
+        return self._min_width
+
+    def setMinimumWidth(self, width):
+        self._min_width = width
 
 
 def test_both_qmenu_and_cascade_menu_use_one_icon_position_contract():
@@ -98,6 +108,10 @@ def test_new_local_menu_styles_and_icon_mutation_are_caught_by_build_gate(tmp_pa
     presentation.write_text(presentation.read_text(encoding='utf-8') +
                             '\n# regression icon.pixmap(18)\n', encoding='utf-8')
     assert any('forbidden icon raster mutation' in message for message in checker.violations(tmp_path))
+    presentation.write_text((ROOT / 'src' / 'context_menu_presentation.py').read_text(encoding='utf-8')
+                            .replace('CONTEXT_MENU_MIN_WIDTH = 225', 'CONTEXT_MENU_MIN_WIDTH = 180'),
+                            encoding='utf-8')
+    assert any('minimum width' in message for message in checker.violations(tmp_path))
 
 
 def test_cascade_popup_final_style_does_not_override_context_geometry():
@@ -152,3 +166,17 @@ def test_cascade_popup_final_style_does_not_override_context_geometry():
     assert exp.qss == list_menu.qss
     assert '#4b5b56' in exp.qss
     assert 'QMenu::icon' not in exp.qss
+
+
+def test_context_width_floor_includes_short_menu_and_native_submenus():
+    narrow = FakeMenu()
+    nested = FakeMenu([FakeAction(menu=narrow)])
+    wide = FakeMenu([FakeAction(menu=nested)])
+    wide.setMinimumWidth(300)
+    for theme in ('light', 'dark', 'light'):
+        style_context_menu(wide, theme)
+        assert wide.minimumWidth() == 300
+        assert nested.minimumWidth() == narrow.minimumWidth() == CONTEXT_MENU_MIN_WIDTH == 225
+    short = FakeMenu([FakeAction()])
+    style_context_menu(short, 'light')
+    assert short.minimumWidth() == CONTEXT_MENU_MIN_WIDTH

@@ -45,6 +45,16 @@ def context_action_icon(action_id):
         painter.drawArc(QRectF(5, 5, 14, 14), 45 * 16, 290 * 16)
         line(18, 5, 19, 11)
         line(18, 5, 12, 7)
+    elif action_id in ('sort_asc', 'sort_desc'):
+        line(5, 6, 12, 6); line(5, 11, 10, 11); line(5, 16, 8, 16)
+        line(17, 5, 17, 19)
+        y = 5 if action_id == 'sort_asc' else 19
+        d = 4 if action_id == 'sort_asc' else -4
+        line(17, y, 13, y+d); line(17, y, 21, y+d)
+    elif action_id == 'save_order':
+        painter.drawRoundedRect(QRectF(4, 4, 16, 16), 2, 2)
+        line(8, 4, 8, 10); line(8, 10, 16, 10); line(16, 10, 16, 4)
+        painter.drawRoundedRect(QRectF(8, 14, 8, 6), 1, 1)
     elif action_id == 'paste':
         painter.drawRoundedRect(QRectF(6, 6, 13, 15), 2, 2)
         painter.drawRoundedRect(QRectF(9, 3, 7, 5), 1.2, 1.2)

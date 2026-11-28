@@ -19,9 +19,26 @@ except ImportError:  # Legacy isolated-test theme stubs have only the old palett
     files_operation_context_qss = lambda theme: LIGHT_MENU_QSS if str(theme).casefold() == "light" else ""
 
 
+# Existing folder menu reference: 218–225 logical px. Keep the upper
+# reference as a floor for every shared context menu, even short submenus.
+CONTEXT_MENU_MIN_WIDTH = 225
+
+def ensure_context_menu_width(menu):
+    """A floor, not a fixed width; include native QAction submenus."""
+    if hasattr(menu, 'setMinimumWidth'):
+        minimum = getattr(menu, 'minimumWidth', lambda: 0)()
+        menu.setMinimumWidth(max(CONTEXT_MENU_MIN_WIDTH, minimum))
+    for action in getattr(menu, 'actions', lambda: ())():
+        child_getter = getattr(action, 'menu', None)
+        child = child_getter() if callable(child_getter) else None
+        if child is not None:
+            ensure_context_menu_width(child)
+
+
 def style_context_menu(menu, theme):
     """Apply the same stylesheet to every native-drawn FRBContextMenu."""
     menu._frb_context_style = True
     palette = files_operation_context_qss(theme)
     menu.setStyleSheet(palette + context_menu_spacing_qss(theme))
+    ensure_context_menu_width(menu)
     return menu

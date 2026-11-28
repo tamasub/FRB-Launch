@@ -75,7 +75,8 @@ def between(file, left, right):
 
 def test_files_exp_lazy_tree_never_adds_launch_file_rows():
     impl = between('remote_files_explorer.py','_expand_index','_tree_node_key')
-    assert 'virtual_exp_folders(virtual)' in impl
+    assert 'virtual_exp_folders(dict(virtual, children=children))' in impl
+    assert 'self._launcher.launch_sort_children(virtual)' in impl
     assert 'for child in virtual.get' not in impl
     assert 'remote_select_virtual_node' in (SRC / 'remote_files_explorer.py').read_text(encoding='utf-8')
 
@@ -105,7 +106,8 @@ def test_virtual_row_activation_delegates_to_existing_launch_executor():
 
 def test_virtual_list_search_and_physical_return_have_separate_branches():
     source = (SRC / 'expanded_view.py').read_text(encoding='utf-8')
-    assert 'virtual_list_rows(virtual)' in source
+    assert 'virtual_list_rows(projected)' in source
+    assert 'self.launcher.launch_sort_children(virtual)' in source
     assert 'self._virtual_directory_node = None' in between('expanded_view.py','go_to_directory','select_middle_file')
     assert 'self._virtual_directory_node = None' in between('expanded_view.py','choose_files','choose_middle')
 

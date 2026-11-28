@@ -76,6 +76,29 @@ def violations(root: Path = ROOT) -> list[str]:
         issues.append('Launcher: Exp/List override common menu geometry')
     if 'def style_context_menu(' not in gateway:
         issues.append('context_menu_presentation.py: missing shared styling entry point')
+    # Width is a user-visible invariant, not a function of the longest action.
+    gateway_tree = ast.parse(gateway)
+    width = next((node.value for node in gateway_tree.body
+                  if isinstance(node, ast.Assign) and any(
+                      isinstance(target, ast.Name) and target.id == 'CONTEXT_MENU_MIN_WIDTH'
+                      for target in node.targets)), None)
+    if not isinstance(width, ast.Constant) or not isinstance(width.value, int) or width.value < 225:
+        issues.append('context_menu_presentation.py: context menu minimum width must be at least 225 logical px')
+    styler = next((node for node in gateway_tree.body if isinstance(node, ast.FunctionDef)
+                   and node.name == 'style_context_menu'), None)
+    if styler is None or 'ensure_context_menu_width(menu)' not in ast.unparse(styler):
+        issues.append('context_menu_presentation.py: shared width floor bypassed')
+    for name in REQUIRED_CONTEXT_ENTRYPOINTS:
+        method = methods.get(name)
+        if method is None:
+            continue
+        for call in ast.walk(method):
+            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and call.func.attr in ('setMinimumWidth', 'setMaximumWidth')
+                    and call.args and isinstance(call.args[0], ast.Constant)
+                    and isinstance(call.args[0].value, int) and call.args[0].value < 225):
+                issues.append(f'Launcher.{name}: local width below shared floor')
+
     # Never downscale the source action icon into a transparent canvas.  QMenu
     # will itself request the native small-icon size (usually 16px on Windows).
     for forbidden in ('_normalize_action_icons', 'QPixmap(', 'QPainter(',

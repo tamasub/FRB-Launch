@@ -98,7 +98,7 @@ def test_click_any_launcher_child_does_not_eat_original_mouse_event():
     launcher = SimpleNamespace(dismiss_on_outside_click=False,
         isVisible=lambda: True, isMinimized=lambda: False, winId=lambda: 303,
         restore_keyboard_focus=focus)
-    scope = {'QEvent': qt, 'QWidget': Widget,
+    scope = {'QEvent': qt, 'QWidget': Widget, 'qt_object_is_valid': lambda w: True,
         'windows': SimpleNamespace(foreground=lambda: 101, raise_normal_window=lambda hwnd: True),
         'DIAG': SimpleNamespace(info=Mock()),
         'QTimer': SimpleNamespace(singleShot=lambda d, f: queue.append((d,f)))}

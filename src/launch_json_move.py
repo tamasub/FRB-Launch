@@ -73,8 +73,12 @@ def drop_placement(directory_node, hovered_node=None, *, fraction=0.5, allow_bla
             'anchor_id': item_id}
 
 
-def exp_folder_placement(node):
-    """Exp has folders and Page headings; never a physical folder target."""
+def exp_folder_placement(node, *, fraction=0.5):
+    """Use List's row zones for categories; Page headings remain into-only.
+
+    Page roots (including the promoted bookmark Page alias) are not sibling
+    item anchors in Exp. Their separate Page reorder contract is unchanged.
+    """
     if (not isinstance(node, dict) or node.get('source') != 'launch_json' or
             node.get('runtime_catalog')):
         return None
@@ -84,7 +88,11 @@ def exp_folder_placement(node):
     item_id = str(node.get('item_id') or '')
     if item_id and (node.get('row') or {}).get('item_kind') != 'category':
         return None
-    return {'group_id': page_id, 'parent_id': item_id, 'position': 'end'}
+    if not item_id or node.get('kind') == 'page':
+        return {'group_id': page_id, 'parent_id': item_id, 'position': 'end'}
+    # The hovered category itself provides the destination Page identity;
+    # its parent comes from the same authored node as in List.
+    return drop_placement(node, node, fraction=fraction)
 
 
 def registered_root_reorder_placement(source, target, *, page_id, parent_id,
@@ -161,3 +169,35 @@ def page_root_reorder_placement(source_page, target_page, *, fraction=0.5):
         return None
     return {'position': 'before' if fraction < 0.5 else 'after',
             'anchor_page_id': target_page}
+
+
+def move_destination_allowed(source, placement, authored_items):
+    """Fast, read-only hover guard: no self/descendant or unknown destinations.
+
+    The authoritative Studio dry-run/commit remains the final validation.
+    """
+    if not source or not isinstance(placement, dict):
+        return False
+    destination = placement.get('group_id')
+    parent = placement.get('parent_id') or ''
+    rows = {(r.get('page_id'), r.get('item_id')): r for r in authored_items
+            if isinstance(r, dict) and r.get('enabled', True)}
+    if source not in rows or not destination:
+        return False
+    if placement.get('position') in ('before', 'after'):
+        anchor = (destination, placement.get('anchor_id'))
+        if anchor == source or anchor not in rows or (rows[anchor].get('parent_item_id') or '') != parent:
+            return False
+    elif placement.get('position') != 'end':
+        return False
+    seen = set()
+    while parent:
+        identity = (destination, parent)
+        if identity == source or identity in seen or identity not in rows:
+            return False
+        seen.add(identity)
+        row = rows[identity]
+        if row.get('item_kind') != 'category' or row.get('launch_source') in ('installed_apps', 'browser_bookmarks'):
+            return False
+        parent = row.get('parent_item_id') or ''
+    return True

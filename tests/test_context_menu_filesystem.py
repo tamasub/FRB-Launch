@@ -256,7 +256,9 @@ class ActualLauncherRoutingTests(unittest.TestCase):
             def setMaximumWidth(self, width): self.maximum_width = width
             def popup(self, at): self.at = at
         from context_menu_config import visible_context_entries
+        from cascade_properties import authored_cascade_row
         scope = {'QMenu': Menu, 'resolve_context_target': resolve_context_target,
+                 'authored_cascade_row': authored_cascade_row,
                  'load_context_menus': load_context_menus, 'visible_context_entries': visible_context_entries,
                  'CONTEXT_MENU_OPTIONS': CONFIG, 'context_action_icon': Mock(),
                  'is_downloads_zip': is_downloads_zip, 'Path': Path}
@@ -264,7 +266,7 @@ class ActualLauncherRoutingTests(unittest.TestCase):
         holder = types.SimpleNamespace(
             data={'items': [{'item_id':'app', '_installed_app':True}]},
             selection=None, stack=[], search=types.SimpleNamespace(text=lambda: ''),
-            authored_items=[{'item_id':'my_setting','item_kind':'command'}],
+            authored_items=[{'item_id':'my_setting','page_id':'work','item_kind':'command'}],
             hover_timer=types.SimpleNamespace(stop=lambda: None), pending_menu_item=None,
             launch_configuration_studio=Mock(), perform_filesystem_context_action=Mock(),
             _context_paste_enabled=Mock(return_value=False), _paste_from_context_menu=Mock(),
@@ -277,6 +279,8 @@ class ActualLauncherRoutingTests(unittest.TestCase):
         holder._wire_hybrid_context_menu = Mock()
         holder._forget_launch_context_menu = Mock()
         holder._on_file_context_action_triggered = Mock()
+        holder._add_launch_copy_actions = Mock()
+        holder._add_registered_filesystem_open_action = Mock()
         return scope['show_launch_context_menu'], holder
 
     def test_physical_folder_menu_calls_correct_action_including_checked(self):
@@ -301,6 +305,7 @@ class ActualLauncherRoutingTests(unittest.TestCase):
         self.assertTrue(fn(holder, (3, 4), row))
         holder._launch_context_menu.actions[0][1](True)
         holder.launch_configuration_studio.assert_called_once_with(item_id='my_setting')
+        holder._add_registered_filesystem_open_action.assert_called_once_with(holder._launch_context_menu, holder.authored_items[0])
 
     def test_file_index_search_results_get_windows_file_menu(self):
         fn, holder = self.setup()

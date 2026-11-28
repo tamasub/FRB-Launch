@@ -126,7 +126,7 @@ def test_executable_open_focus_request_uses_guarded_existing_restoration():
     fake_window = SimpleNamespace(restore_keyboard_focus=lambda *a, **kw:
                                   restoration.append((a,kw)))
     module = ast.fix_missing_locations(ast.Module(body=[helper],type_ignores=[]))
-    env = {'QTimer':fake_timer, 'windows':SimpleNamespace(foreground=lambda:303),
+    env = {'QTimer':fake_timer, 'windows':SimpleNamespace(foreground=lambda:303, last_user_input_tick=lambda:17),
            'window':fake_window}
     exec(compile(module, '<startup-focus>', 'exec'), env)
     env['request_executable_open_focus'](101,'exe_ipc')
