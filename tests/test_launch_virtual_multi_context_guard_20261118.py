@@ -59,13 +59,14 @@ def build_menu(count):
         pages=[], authored_items=[{'page_id': 'work', 'item_id': 'a',
                                    'item_kind': 'command'}],
         _create_files_context_menu=lambda parent: Menu(),
-        _selected_launch_json_items=lambda identity: selected,
+        _selected_launch_json_items=lambda identity, **kwargs: selected,
+        _add_launch_copy_actions=lambda menu, *args, **kwargs: setattr(menu, "copy_targets", kwargs.get("identities")),
         hover_timer=SimpleNamespace(stop=lambda: None),
         pending_menu_item=None, expanded_options={},
     )
     return builder(launcher, {'source': 'launch_json', 'page_id': 'work',
                                'item_id': 'a', 'node_id': 'item:work:a'},
-                   None, return_menu=True)
+                   None, return_menu=True, list_context=True)
 
 
 def test_multiple_json_rows_disable_single_row_operations_and_keep_batch_removal():
@@ -75,6 +76,7 @@ def test_multiple_json_rows_disable_single_row_operations_and_keep_batch_removal
     assert not actions['詳細編集...'].enabled
     assert not actions['JSON参照IDをコピー'].enabled
     assert actions['登録解除（2件）...'].enabled
+    assert menu.copy_targets == [('work','a'), ('work','b')]
 
 
 def test_one_json_row_retains_single_row_operations():

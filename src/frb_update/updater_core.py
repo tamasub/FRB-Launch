@@ -415,10 +415,10 @@ def wait_for_pid(pid: int, timeout: float=90):
 
 def ensure_programs_closed(timeout: int=90):
     if os.name!='nt': return
-    import subprocess
+    from process_runner import run_internal_process
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
-        proc=subprocess.run(['tasklist','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=15)
+        proc=run_internal_process(['tasklist','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=15)
         if proc.returncode != 0:
             raise UpdateError('起動中プロセスの確認に失敗しました: tasklist')
         output=proc.stdout.lower()

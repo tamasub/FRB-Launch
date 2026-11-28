@@ -17,6 +17,8 @@ QT_KEY_0 = 0x30
 QT_KEY_1 = 0x31
 QT_KEY_LEFT = 0x01000012
 QT_KEY_RIGHT = 0x01000014
+QT_KEY_UP = 0x01000013
+QT_KEY_DOWN = 0x01000015
 QT_CONTROL_MODIFIER = 0x04000000
 QT_KEY_INSERT = 0x01000006
 QT_KEY_END = 0x01000011
@@ -34,9 +36,9 @@ def _qt_enum_int(value):
 
 
 def finger_zero_action(key, modifiers, native_vk=0, *, in_dialog=False, in_files=False):
-    """Map keypad 0, plain Menu, and Ctrl+Left/Right in Launch only.
+    """Map keypad 0, plain Menu, and Ctrl+arrows in Launch only.
 
-    'tab' and 'backtab' are reserved for Ctrl+Right and Ctrl+Left, including
+    Ctrl+Right/Left/Up/Down map to Tab/Escape/Home/End, including
     dialog fields and the Files focus ring. The former keypad-1 Tab shortcut
     is retired in EVERY context; keypad 1/End keep their native behavior.
 
@@ -52,7 +54,11 @@ def finger_zero_action(key, modifiers, native_vk=0, *, in_dialog=False, in_files
         if key == QT_KEY_RIGHT:
             return 'tab'
         if key == QT_KEY_LEFT:
-            return 'backtab'
+            return 'escape'
+        if key == QT_KEY_UP:
+            return 'home'
+        if key == QT_KEY_DOWN:
+            return 'end'
         return None
     if held:
         return None

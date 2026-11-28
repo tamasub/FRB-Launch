@@ -1468,15 +1468,24 @@ class RemoteFilesExplorer(QWidget):
         if not ((ctrl and key in (Qt.Key.Key_C, Qt.Key.Key_X, Qt.Key.Key_V)) or
                 (plain and key in (Qt.Key.Key_Delete, Qt.Key.Key_F2, Qt.Key.Key_F5))):
             return False
-        path = self._index_path(self.tree.currentIndex())
-        if not path:
-            return False  # PC / no selection is not a physical target.
         launcher = getattr(self, '_launcher', None)
         if launcher is None:
             remote = self.parentWidget()
             launcher = remote.parent() if remote is not None else None
         if launcher is None:
             return False
+        if ctrl and key in (Qt.Key.Key_C, Qt.Key.Key_V):
+            from launch_virtual_tree import virtual_studio_target
+            virtual_node = self.remote_current_virtual_node()
+            target = (virtual_studio_target(virtual_node, launcher.pages, launcher.authored_items)
+                      if virtual_node is not None else None)
+            if target is not None:
+                self._selection_timer.stop()
+                return launcher.launch_json_clipboard_shortcut(
+                    key, target['page_id'], target.get('item_id', ''))
+        path = self._index_path(self.tree.currentIndex())
+        if not path:
+            return False  # PC / no selection is not a physical target.
         self._selection_timer.stop()
         if ctrl:
             if key == Qt.Key.Key_V:

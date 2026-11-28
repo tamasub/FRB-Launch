@@ -69,8 +69,12 @@
         "type": "separator"
       },
       {
-        "action_id": "run_with_pause",
-        "title": "Pause付きで実行"
+        "action_id": "run_in_powershell",
+        "title": "PowerShellで実行"
+      },
+      {
+        "action_id": "run_with_completion",
+        "title": "処理実行(完了💬付き)"
       },
       {
         "action_id": "commander_run",

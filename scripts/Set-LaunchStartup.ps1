@@ -16,6 +16,7 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
 $sh = New-Object -ComObject WScript.Shell
 $shortcut = $sh.CreateShortcut($linkPath)
 $shortcut.TargetPath = $exe
+$shortcut.Arguments = '--silent'
 $shortcut.WorkingDirectory = Split-Path -Parent $exe
 $shortcut.Description = 'FRB Launch: desktop empty-space double-click'
 $shortcut.IconLocation = "$exe,0"

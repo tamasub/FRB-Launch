@@ -393,15 +393,15 @@ def paste(hwnd):
 def hotkey(hwnd, text, hotkey_id=1):
     if not IS_WINDOWS:
         return
-    parts = text.split('+'); mods = 0x4000
+    from menu_hotkeys import canonical_hotkey
+    parts = canonical_hotkey(text).split('+'); mods = 0x4000
     for part in parts[:-1]:
         if part.lower() not in {'ctrl','shift','alt','win'}:
             raise ValueError('不明なショートカット修飾キー')
         mods |= {'ctrl':2,'shift':4,'alt':1,'win':8}[part.lower()]
     key = parts[-1]
-    if len(key) != 1:
-        raise ValueError('呼び出しキーの末尾は1文字にしてください')
-    scan = user.VkKeyScanW(key)
+    arrow_vk = {'←': 0x25, '↑': 0x26, '→': 0x27, '↓': 0x28}
+    scan = arrow_vk[key] if key in arrow_vk else user.VkKeyScanW(key)
     if scan == -1 or not user.RegisterHotKey(hwnd,hotkey_id,mods,scan & 255):
         raise RuntimeError(f'{text}を登録できません。他のアプリとの重複を確認してください')
 

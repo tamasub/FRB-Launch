@@ -10,7 +10,7 @@ import os
 import json
 import tempfile
 import logging
-import subprocess
+from process_runner import run_internal_process
 from pathlib import Path
 from runtime_paths import resolve_studio_cli, resolve_node
 
@@ -97,7 +97,7 @@ def effective_options_path(launch_home, state, id, *, configured_studio=None):
            '--id',id,'--studio-root',str(studio),
            '--system-root',str(launch_home/'config'),
            '--user-root',str(user_root)]
-    proc = subprocess.run(cmd,capture_output=True,text=True,encoding='utf-8',timeout=15)
+    proc = run_internal_process(cmd,capture_output=True,text=True,encoding='utf-8',timeout=15)
     logger = logging.getLogger('frb.launch.diagnostics')
     logger.info('Option Composer exit=%s id=%s', proc.returncode, id)
     if proc.returncode:

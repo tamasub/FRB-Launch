@@ -9,18 +9,18 @@ from pathlib import Path
 import pytest
 
 from core import validate
-from menu_hotkeys import canonical_hotkey, menu_shortcuts
+from menu_hotkeys import canonical_hotkey, menu_shortcuts, effective_launch_hotkey
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def sample():
-    return json.loads((ROOT / 'config/frb_launch_data.json').read_text(encoding='utf-8-sig'))
+    return json.loads((ROOT / 'defaults/frb_launch_data.template.json').read_text(encoding='utf-8-sig'))
 
 
 def test_root_hotkeys_and_normal_open_are_independent():
     config = validate(sample())
-    assert config['launch_hotkey'] == 'Ctrl+Shift+;'
+    assert config['launch_hotkey'] == 'Ctrl+Shift+↑'
     registered = dict(menu_shortcuts(config))
     # The authored sample has evolved from Studio root to Dates/Mail roots;
     # assert stable public roots without pinning the entire mutable sample.
@@ -42,7 +42,7 @@ def test_key_normalization_and_collision_detection():
         validate(config)
     for row in config['items']:
         if row['item_id'] == 'zip':
-            row['launch_shortcut_key'] = 'Ctrl+Shift+;'
+            row['launch_shortcut_key'] = 'Ctrl+Shift+Up'
     with pytest.raises(ValueError, match='重複'):
         validate(config)
 
@@ -118,3 +118,34 @@ def test_win32_hotkey_ids_are_distinct(monkeypatch):
     windows.unhotkey(12, 101)
     assert [call[1] for call in calls] == [1, 100, 101, 101]
     assert all(call[2] & 0x4000 for call in calls[:3])
+
+
+def test_arrow_opener_upgrade_keeps_user_data_and_custom_keys():
+    old = {'launch_hotkey': 'Ctrl+Shift+;', 'items': [], 'pages': []}
+    original = deepcopy(old)
+    assert effective_launch_hotkey(old) == 'Ctrl+Shift+↑'
+    assert old == original
+    assert effective_launch_hotkey({}) == 'Ctrl+Shift+↑'
+    assert effective_launch_hotkey({'launch_hotkey': 'alt+shift+j'}) == 'Shift+Alt+J'
+    assert canonical_hotkey('shift + ctrl + up') == 'Ctrl+Shift+↑'
+    config = sample()
+    config['launch_hotkey'] = 'Ctrl+Shift+;'
+    next(row for row in config['items'] if row['item_id'] == 'zip')['launch_shortcut_key'] = 'Ctrl+Shift+Up'
+    with pytest.raises(ValueError, match='重複'):
+        menu_shortcuts(config)
+
+
+def test_win32_arrow_hotkey_bypasses_character_scanner(monkeypatch):
+    import windows
+    calls = []
+    class FakeUser32:
+        def VkKeyScanW(self, key):
+            raise AssertionError('arrow is not a printable character')
+        def RegisterHotKey(self, hwnd, hotkey_id, modifiers, key):
+            calls.append((hwnd, hotkey_id, modifiers, key))
+            return True
+    monkeypatch.setattr(windows, 'IS_WINDOWS', True)
+    monkeypatch.setattr(windows, 'user', FakeUser32(), raising=False)
+    for key in ('↑', 'Up', '↓', 'Left', 'Right'):
+        windows.hotkey(12, 'Ctrl+Shift+' + key)
+    assert calls == [(12, 1, 0x4006, vk) for vk in (0x26, 0x26, 0x28, 0x25, 0x27)]

@@ -591,7 +591,7 @@ def _invoke_delete_cli(root, trusted_config, request, mode, timeout):
             _log_cli_result(completed, mode)
             reply = json.loads(completed.stdout)
         except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-            raise RegistrationError('Studio CLIの削除処理に失敗: ' + str(exc)) from exc
+            raise RegistrationError('Studio CLIの処理に失敗: ' + str(exc)) from exc
     expected = 'PREVIEW' if mode == 'dry_run' else 'COMMITTED'
     if completed.returncode != 0 or reply.get('status') != expected:
         errors = reply.get('errors') or []

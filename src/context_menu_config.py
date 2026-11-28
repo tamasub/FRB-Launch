@@ -3,14 +3,14 @@ import json
 from pathlib import Path
 
 ALLOWED_ACTIONS = {
-    'file': frozenset(('copy', 'cut', 'paste', 'delete', 'copy_full_path', 'copy_file_name', 'copy_cloud_link', 'open_with', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'run_with_pause', 'commander_run', 'rename', 'properties', 'git_commit_from_zip')),
+    'file': frozenset(('copy', 'cut', 'paste', 'delete', 'copy_full_path', 'copy_file_name', 'copy_cloud_link', 'open_with', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'run_in_powershell', 'run_with_completion', 'commander_run', 'rename', 'properties', 'git_commit_from_zip')),
     'folder': frozenset(('copy', 'cut', 'paste', 'refresh_directory', 'expand_exp_to_breadcrumb', 'delete', 'open_explorer', 'open_terminal', 'copy_path', 'copy_cloud_link', 'rename', 'properties')),
 }
 
 
 # Temporarily retired; ignore stale user-edited menu JSON entries without
 # reviving the action or breaking all other context-menu commands.
-RETIRED_ACTIONS = frozenset(('scan_defender',))
+RETIRED_ACTIONS = frozenset(('scan_defender', 'run_with_pause'))
 
 
 def load_context_menus(path):
@@ -60,7 +60,7 @@ def visible_context_entries(entries, allowed_actions=None):
     """Drop unavailable actions and empty separator groups before showing QMenu.
 
     A separator specified in JSON may become adjacent to another one when a
-    conditional action (e.g. run_with_pause) is not applicable to this file.
+    conditional action (e.g. run_with_completion) is not applicable to this file.
     """
     result = []
     pending_separator = False

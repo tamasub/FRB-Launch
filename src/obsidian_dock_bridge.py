@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 import shutil
 import subprocess
+from process_runner import run_internal_process
 from urllib.parse import parse_qs, urlsplit
 
 
@@ -262,12 +263,10 @@ def cli_eval(vault_id, script, *, executable=None, runner=None, stage='eval'):
         return 'FRB_NO_CLI'
     kw = {'capture_output': True, 'text': True, 'encoding': 'utf-8',
           'errors': 'replace', 'timeout': 5, 'check': False}
-    if os.name == 'nt':
-        kw['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     started = time.monotonic()
     try:
-        proc = (runner or subprocess.run)(
-            [cli, 'vault=' + str(vault_id), 'eval', 'code=' + script], **kw)
+        proc = run_internal_process(
+            [cli, 'vault=' + str(vault_id), 'eval', 'code=' + script], runner=runner, **kw)
     except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
         trace('CLI_RESULT', stage=stage, outcome='FRB_CLI_FAILED',
               reason=type(exc).__name__, elapsed_ms=int((time.monotonic()-started)*1000))

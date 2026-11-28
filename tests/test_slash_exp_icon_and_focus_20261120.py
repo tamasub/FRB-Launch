@@ -136,4 +136,4 @@ def test_executable_open_focus_request_uses_guarded_existing_restoration():
     assert [kw['restore_current'] for _,kw in restoration] == [True,False]
     main_src = ast.get_source_segment((ROOT/'src'/'app.py').read_text(encoding='utf-8'), main)
     assert "request_executable_open_focus(before, 'exe_ipc')" in main_src
-    assert "request_executable_open_focus(initial_foreground, 'exe_preview')" in main_src
+    assert "request_executable_open_focus(initial_foreground, 'exe_startup')" in main_src

@@ -89,7 +89,7 @@ def test_main_search_file_is_safe_and_parent_stays_in_launch():
                  'フォルダーを開く', 'フォルダーをターミナルで開く', 'プロパティー'):
         assert name in labels
     for risky in ('切り取り', '貼り付け', '削除（ごみ箱へ）', '名前の変更',
-                  'すべて展開...', 'Pause付きで実行', 'ファイル名を使ってGitコミット'):
+                  'すべて展開...', 'PowerShellで実行', '処理実行(完了💬付き)', 'ファイル名を使ってGitコミット'):
         assert risky not in labels
     assert labels[0] != '---' and labels[-1] != '---'
     assert all(a != b or a != '---' for a,b in zip(labels, labels[1:]))

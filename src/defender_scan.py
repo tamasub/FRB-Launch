@@ -12,6 +12,7 @@ import base64
 import os
 from pathlib import Path
 import subprocess
+from process_runner import run_internal_process
 
 
 _NATIVE_LABELS = (
@@ -65,12 +66,11 @@ def request_native_defender_scan(path, *, runner=None):
         raise FileNotFoundError(str(path))
     script = native_defender_script(path)
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
-    run = runner or subprocess.run
     try:
-        result = run(['powershell.exe', '-NoProfile', '-Sta', '-EncodedCommand', encoded],
+        result = run_internal_process(['powershell.exe', '-NoProfile', '-Sta', '-EncodedCommand', encoded],
                      capture_output=True, text=True, encoding='utf-8', errors='replace',
                      timeout=10, check=False,
-                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                     runner=runner)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return (result.returncode == 0 and

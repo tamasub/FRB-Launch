@@ -47,14 +47,14 @@ def _console_options(show_console=False):
     return {}
 
 
-def run_internal_process(command, **options):
+def run_internal_process(command, *, runner=None, **options):
     """Run an internal CLI without a console; preserve caller-owned I/O.
 
     Unlike detached Run actions, internal request/response protocols may need
     stdin, stdout and stderr. Do not replace their pipes with DEVNULL.
     """
     options.update(_console_options())
-    return subprocess.run(command, **options)
+    return (runner or subprocess.run)(command, **options)
 
 
 def start_process(program, arguments, cwd, show_console=False, log_path=None):

@@ -6,13 +6,17 @@ A shortcut NAVIGATES to a root item. It never executes the item's action.
 MODIFIER_ORDER = ('ctrl', 'shift', 'alt', 'win')
 MODIFIER_LABEL = {'ctrl': 'Ctrl', 'shift': 'Shift', 'alt': 'Alt', 'win': 'Win'}
 MENU_HOTKEY_ID_START = 100
+DEFAULT_LAUNCH_HOTKEY = "Ctrl+Shift+↑"
+LEGACY_LAUNCH_HOTKEY = "Ctrl+Shift+;"
+ARROW_KEYS = {"UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→",
+              "↑": "↑", "↓": "↓", "←": "←", "→": "→"}
 
 
 def canonical_hotkey(value):
     """Normalize a key into a portable identity (e.g. Ctrl+Shift+F).
 
     Consistent with the existing native hotkey interface, the final key is a
-    single character. Control characters, whitespace, bare modifiers and
+    single character or an arrow key. Control characters, whitespace, bare modifiers and
     duplicate modifiers are not allowed.
     """
     if not isinstance(value, str) or not value.strip():
@@ -23,9 +27,17 @@ def canonical_hotkey(value):
             any(part not in MODIFIER_LABEL for part in modifiers)):
         raise ValueError(f'ショートカットの修飾キーが不正です: {value}')
     key = parts[-1].upper()
-    if len(key) != 1 or not key.isascii() or key.isspace() or ord(key) < 33:
-        raise ValueError(f'ショートカットの末尾は1文字にしてください: {value}')
+    if key in ARROW_KEYS:
+        key = ARROW_KEYS[key]
+    elif len(key) != 1 or not key.isascii() or key.isspace() or ord(key) < 33:
+        raise ValueError(f'ショートカットの末尾は1文字または矢印キーにしてください: {value}')
     return '+'.join([MODIFIER_LABEL[m] for m in MODIFIER_ORDER if m in modifiers] + [key])
+
+
+def effective_launch_hotkey(data):
+    """Upgrade the old default at runtime; leave user JSON untouched."""
+    key = canonical_hotkey(data.get('launch_hotkey') or DEFAULT_LAUNCH_HOTKEY)
+    return DEFAULT_LAUNCH_HOTKEY if key == LEGACY_LAUNCH_HOTKEY else key
 
 
 def menu_shortcuts(data):
@@ -36,7 +48,7 @@ def menu_shortcuts(data):
     """
     pages = {p['page_id']: p for p in data.get('pages', [])}
     occupied = {}
-    default_key = canonical_hotkey(data.get('launch_hotkey') or 'Ctrl+Shift+;')
+    default_key = effective_launch_hotkey(data)
     occupied[default_key] = '通常起動キー'
     result = []
     for row in data.get('items', []):

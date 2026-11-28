@@ -2,7 +2,7 @@
   "title": "FRB Launch 設定",
   "launch_format_version": "0.2-draft",
   "view_def": "launch/frb_launch_maintenance_view_def_v0_1.json",
-  "launch_hotkey": "Ctrl+Shift+;",
+  "launch_hotkey": "Ctrl+Shift+↑",
   "launch_default_page_id": "work",
   "launch_search_scope": "all_pages",
   "launch_hover_delay_ms": 250,

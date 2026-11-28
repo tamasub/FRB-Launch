@@ -50,7 +50,7 @@ def make_bridge():
     from finger_zero_keys import finger_zero_action
     sent = []
     toggles = []
-    qt = NS(Key=NS(Key_Return=1001, Key_Tab=1002, Key_Backtab=1003), KeyboardModifier=NS(NoModifier=0, ShiftModifier=0x02000000))
+    qt = NS(Key=NS(Key_Return=1001, Key_Tab=1002, Key_Backtab=1003, Key_Escape=1004, Key_Home=1005, Key_End=1006), KeyboardModifier=NS(NoModifier=0, ShiftModifier=0x02000000))
     qevent = NS(Type=NS(KeyPress=10, KeyRelease=11))
     fake_app = NS(sendEvent=lambda target, event: sent.append((target, event)))
     bridge = extract('_finger_zero_keyboard', {
@@ -90,13 +90,14 @@ def test_one_keeps_digit_in_dialog_and_files_focus_ring():
     assert sent == []
 
 
-def test_ctrl_arrows_tab_in_dialog_and_files_and_reverse():
+def test_ctrl_arrows_native_keys_in_dialog_and_files():
     fn, owner, sent, _, qt, types = make_bridge()
     owner._finger_zero_is_text_entry = lambda obj: True
     for widget in (QWidget(QDialog(None)), QWidget(QWidget(None))):
         for key, expected, mods in ((0x01000014, qt.Key.Key_Tab, 0),
-                                    (0x01000012, qt.Key.Key_Backtab,
-                                     qt.KeyboardModifier.ShiftModifier)):
+                                    (0x01000012, qt.Key.Key_Escape, 0),
+                                    (0x01000013, qt.Key.Key_Home, 0),
+                                    (0x01000015, qt.Key.Key_End, 0)):
             press = Event(types.Type.KeyPress, key, modifiers=0x04000000)
             assert fn(owner, widget, press) and press.accepted
             assert sent[-1][0] is widget
@@ -131,3 +132,16 @@ def test_menu_key_uses_slash_and_never_injects_right_click():
     owner._launch_owns_keyboard_source = lambda obj: False
     assert fn(owner, pane, Event(types.Type.KeyPress, 0x01000055, vk=0x5D)) is False
     assert toggles == ['slash']
+
+
+def test_physical_keys_and_other_modifiers_remain_native():
+    fn, owner, sent, _, _, types = make_bridge()
+    widget = QWidget(QWidget(None))
+    for key in (0x01000000, 0x01000010, 0x01000011, 0x01000001, 0x01000002):
+        assert not fn(owner, widget, Event(types.Type.KeyPress, key))
+    for key in (0x01000012, 0x01000013, 0x01000014, 0x01000015):
+        assert not fn(owner, widget, Event(types.Type.KeyPress, key, modifiers=0x06000000))
+    widget.ime_composing = True
+    for key in (0x01000012, 0x01000013, 0x01000014, 0x01000015):
+        assert not fn(owner, widget, Event(types.Type.KeyPress, key, modifiers=0x04000000))
+    assert sent == []

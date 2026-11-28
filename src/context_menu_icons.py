@@ -85,18 +85,17 @@ def context_action_icon(action_id):
         painter.setBrush(QColor(color))
         for x in (8, 12, 16):
             painter.drawEllipse(QRectF(x - 0.8, 13 - 0.8, 1.6, 1.6))
-    elif action_id in ('open_terminal', 'open_parent_terminal'):
+    elif action_id in ('open_terminal', 'open_parent_terminal', 'run_in_powershell'):
         painter.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2)
         line(7, 9, 10, 12); line(10, 12, 7, 15); line(12, 16, 17, 16)
     elif action_id == 'commander_run':
         painter.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2)
         line(7, 9, 11, 12); line(11, 12, 7, 15)
         line(13, 16, 19, 16)
-    elif action_id == 'run_with_pause':
-        painter.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2)
-        # Play + pause: script runs first, then waits for Enter.
-        line(7, 9, 11, 12); line(11, 12, 7, 15); line(7, 15, 7, 9)
-        line(15, 9, 15, 15); line(18, 9, 18, 15)
+    elif action_id == 'run_with_completion':
+        painter.drawRoundedRect(QRectF(3, 4, 18, 13), 3, 3)
+        line(7, 17, 7, 21); line(7, 21, 12, 17)
+        line(7, 10, 10, 13); line(10, 13, 16, 7)
     elif action_id == 'rename':
         path = QPainterPath()
         path.moveTo(5, 17); path.lineTo(7, 12); path.lineTo(17, 4)

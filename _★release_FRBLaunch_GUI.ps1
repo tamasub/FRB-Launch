@@ -237,6 +237,142 @@ function BeginJob([string]$type) {
         RefreshButtons $false
     }
 }
+# Build notification is presentation only: never changes the build verdict.
+function Show-BuildCompleteBalloon([string]$version) {
+    try {
+        if (-not ('FrbRelease.BuildCompleteBalloon' -as [type])) {
+            Add-Type -ReferencedAssemblies @('System.Windows.Forms.dll','System.Drawing.dll') -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace FrbRelease {
+    public sealed class BuildCompleteBalloon : Form {
+        private static BuildCompleteBalloon current;
+        private readonly string version;
+        private readonly float scale;
+
+        private BuildCompleteBalloon(string version, float scale) {
+            this.version = version;
+            this.scale = scale;
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            DoubleBuffered = true;
+            BackColor = Color.FromArgb(246, 250, 247);
+            Text = "FRB Launch - EXE build complete";
+            ClientSize = new Size(Px(348), Px(106));
+            using (GraphicsPath shape = Rounded(new RectangleF(0, 0, Width, Height), Px(12))) {
+                Region = new Region(shape);
+            }
+        }
+
+        private int Px(int value) { return Math.Max(1, (int)Math.Round(value * scale)); }
+        private Rectangle CloseBounds { get { return new Rectangle(ClientSize.Width-Px(42), Px(10), Px(28), Px(25)); } }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams {
+            get {
+                CreateParams p = base.CreateParams;
+                p.ExStyle |= 0x08000000 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+                p.ClassStyle |= 0x00020000; // CS_DROPSHADOW
+                return p;
+            }
+        }
+        protected override void WndProc(ref Message m) {
+            if (m.Msg == 0x0021) { m.Result = new IntPtr(3); return; } // MA_NOACTIVATE
+            base.WndProc(ref m);
+        }
+        private static GraphicsPath Rounded(RectangleF r, float radius) {
+            float d = radius * 2;
+            GraphicsPath p = new GraphicsPath();
+            p.AddArc(r.Left, r.Top, d, d, 180, 90);
+            p.AddArc(r.Right-d, r.Top, d, d, 270, 90);
+            p.AddArc(r.Right-d, r.Bottom-d, d, d, 0, 90);
+            p.AddArc(r.Left, r.Bottom-d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+        protected override void OnPaint(PaintEventArgs e) {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF bounds = new RectangleF(0.5f, 0.5f, ClientSize.Width-1, ClientSize.Height-1);
+            using (GraphicsPath p = Rounded(bounds, Px(12)))
+            using (LinearGradientBrush b = new LinearGradientBrush(bounds, Color.FromArgb(222,237,227), Color.FromArgb(183,205,190), 90f))
+            using (Pen outline = new Pen(Color.FromArgb(167,191,177))) {
+                g.FillPath(b, p); g.DrawPath(outline, p);
+            }
+            bounds.Inflate(-Px(4), -Px(4));
+            using (GraphicsPath p = Rounded(bounds, Px(8)))
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(246,250,247))) {
+                g.FillPath(b, p);
+            }
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(70,141,104)))
+            using (Pen pen = new Pen(Color.White, Px(3))) {
+                g.FillEllipse(b, Px(19), Px(33), Px(40), Px(40));
+                pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
+                g.DrawLines(pen, new Point[] { new Point(Px(30),Px(53)), new Point(Px(37),Px(60)), new Point(Px(49),Px(46)) });
+            }
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+            using (Font brand = new Font("Yu Gothic UI", 9f))
+            using (Font headline = new Font("Yu Gothic UI", 12f, FontStyle.Bold))
+            using (Font detail = new Font("Yu Gothic UI", 9f)) {
+                TextRenderer.DrawText(g, "FRB Launch  v" + version, brand, new Rectangle(Px(73),Px(13),Px(226),Px(21)), Color.FromArgb(89,119,104), flags);
+                TextRenderer.DrawText(g, "EXE ビルド完了！", headline, new Rectangle(Px(73),Px(34),Px(257),Px(30)), Color.FromArgb(36,74,59), flags);
+                TextRenderer.DrawText(g, "ビルドの整合性チェックも OK", detail, new Rectangle(Px(73),Px(65),Px(257),Px(23)), Color.FromArgb(89,119,104), flags);
+            }
+            Rectangle close = CloseBounds;
+            using (GraphicsPath p = Rounded(close, Px(5)))
+            using (Pen outline = new Pen(Color.FromArgb(167,191,177)))
+            using (Pen mark = new Pen(Color.FromArgb(89,119,104), Px(1))) {
+                g.DrawPath(outline, p);
+                int x = close.Left + close.Width / 2;
+                int y = close.Top + close.Height / 2;
+                int r = Px(3);
+                g.DrawLine(mark, x-r, y-r, x+r, y+r);
+                g.DrawLine(mark, x+r, y-r, x-r, y+r);
+            }
+        }
+        protected override void OnMouseMove(MouseEventArgs e) {
+            base.OnMouseMove(e);
+            Cursor = CloseBounds.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        }
+        protected override void OnMouseClick(MouseEventArgs e) {
+            base.OnMouseClick(e);
+            if (e.Button == MouseButtons.Left && CloseBounds.Contains(e.Location)) Close();
+        }
+        protected override void OnFormClosed(FormClosedEventArgs e) {
+            if (current == this) current = null;
+            base.OnFormClosed(e);
+        }
+        public static void CloseCurrent() {
+            if (current != null) current.Close();
+        }
+        public static void ShowFor(Form owner, string version) {
+            CloseCurrent();
+            float dpi;
+            using (Graphics g = owner.CreateGraphics()) { dpi = g.DpiX; }
+            Rectangle area = Screen.FromRectangle(owner.WindowState == FormWindowState.Minimized ? owner.RestoreBounds : owner.Bounds).WorkingArea;
+            BuildCompleteBalloon notice = new BuildCompleteBalloon(version, dpi / 96f);
+            int margin = notice.Px(18);
+            notice.Location = new Point(Math.Max(area.Left, area.Right-notice.Width-margin), Math.Max(area.Top, area.Bottom-notice.Height-margin));
+            current = notice;
+            try { notice.Show(); }
+            catch { current = null; notice.Dispose(); throw; }
+        }
+    }
+}
+'@
+        }
+        [FrbRelease.BuildCompleteBalloon]::ShowFor($form, $version)
+    } catch {
+        AddLine('[WARN] ビルド完了通知を表示できませんでした: ' + $_.Exception.Message)
+    }
+}
+
 function FinishJob([hashtable]$job, [int]$exitCode, [string]$stdout, [string]$stderr) {
     $type=$job.Type
     $script:Job=$null
@@ -250,6 +386,7 @@ function FinishJob([hashtable]$job, [int]$exitCode, [string]$stdout, [string]$st
         if ($exitCode -eq 0 -and $null -ne $receipt -and $receipt.version -ceq $job.Version) {
             Status('Launch ' + $job.Version + ' ビルド成功。統合版の準備・検証へ進めます。')
             AddLine('[OK] Launch EXE build ' + $job.Version)
+            Show-BuildCompleteBalloon $job.Version
         } else {
             Status('ビルド失敗。選択版が書き込まれていれば据え置きで再実行してください。')
             AddLine('[ERROR] BUILD failed / verification failed. Logs: ' + $job.Output)
@@ -538,6 +675,11 @@ $form.Add_FormClosing({
     if ($null -ne $script:Job) {
         $e.Cancel=$true
         Status('処理中です。完了してから閉じてください。')
+    }
+})
+$form.Add_FormClosed({
+    if ('FrbRelease.BuildCompleteBalloon' -as [type]) {
+        [FrbRelease.BuildCompleteBalloon]::CloseCurrent()
     }
 })
 $form.Add_Shown({

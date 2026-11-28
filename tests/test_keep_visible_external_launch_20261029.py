@@ -104,17 +104,17 @@ def test_native_open_with_dialog_retains_normal_window(tmp_path, mode):
     launcher.error.assert_not_called()
 
 
-def test_run_with_pause_is_already_keep_visible(tmp_path):
+def test_run_in_powershell_is_already_keep_visible(tmp_path):
     filename = tmp_path / 'コンパイル.ps1'
     filename.write_text('echo test', encoding='utf-8')
     launched = []
     fn = method('perform_filesystem_context_action', {
         'Path': Path, 'DIAG': logging.getLogger('keep-visible-test'),
-        'run_script_with_pause': lambda path: launched.append(path),
+        'run_in_powershell': lambda path: launched.append(path),
     })
     launcher = SimpleNamespace(dismiss_on_outside_click=False,
                                dismiss=Mock(), error=Mock())
-    fn(launcher, 'run_with_pause', str(filename), 'file')
+    fn(launcher, 'run_in_powershell', str(filename), 'file')
     assert launched == [filename]
     launcher.dismiss.assert_not_called()
     launcher.error.assert_not_called()

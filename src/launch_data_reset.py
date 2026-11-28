@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+from process_runner import run_internal_process
 import uuid
 from pathlib import Path
 from zipfile import ZipFile, BadZipFile
@@ -45,7 +45,7 @@ def reset_launch_data(launch_home, state_dir, *, run_backup=None):
     known = {p.name for p in backup_dir.glob('FRBLaunch_Backup_*.zip')} if backup_dir.is_dir() else set()
     if run_backup is None:
         def run_backup():
-            result = subprocess.run(['cmd.exe', '/d', '/c', str(script)],
+            result = run_internal_process(['cmd.exe', '/d', '/c', str(script)],
                                     cwd=str(home), capture_output=True,
                                     timeout=180)
             if result.returncode != 0:

@@ -16,7 +16,7 @@ import ctypes
 import math
 from PySide6.QtCore import Qt, QTimer, QThread, QSettings, QEvent, QEventLoop, QLockFile, QDir, QRectF, QRect, QPoint, QPointF, QSize, QObject, Signal, QMimeData, QUrl, QItemSelectionModel
 from PySide6.QtGui import QActionGroup, QIcon, QPixmap, QPainter, QColor, QBrush, QKeyEvent, QShortcut, QKeySequence, QCursor, QAction, QPainterPath, QRegion, QPen, QFont, QLinearGradient
-from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLineEdit, QTabBar, QTreeWidget, QTreeWidgetItem, QMenu, QSystemTrayIcon, QFileIconProvider, QMessageBox, QFileDialog, QDialog, QLabel, QHBoxLayout, QDialogButtonBox, QComboBox, QPlainTextEdit, QCheckBox, QPushButton, QWidgetAction, QAbstractItemView, QHeaderView, QFrame, QStyle, QStyleOption, QSizePolicy, QToolButton, QProgressBar)
+from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLineEdit, QTabBar, QTreeWidget, QTreeWidgetItem, QMenu, QSystemTrayIcon, QFileIconProvider, QMessageBox, QFileDialog, QDialog, QLabel, QHBoxLayout, QDialogButtonBox, QComboBox, QPlainTextEdit, QCheckBox, QPushButton, QWidgetAction, QAbstractItemView, QHeaderView, QFrame, QStyle, QStyleOption, QSizePolicy, QToolButton, QProgressBar, QGraphicsDropShadowEffect)
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from shiboken6 import isValid as qt_object_is_valid
 from PySide6.QtCore import QFileInfo
@@ -72,7 +72,8 @@ from history_popup_filter import matches_history_filter
 from history_wheel_navigation import history_target_index, warp_to_history_row
 from wheel_adaptive import wheel_steps
 from reorderable_tree import ReorderablePopupTree
-from menu_hotkeys import menu_shortcuts, MENU_HOTKEY_ID_START
+from menu_hotkeys import (menu_shortcuts, MENU_HOTKEY_ID_START,
+                          effective_launch_hotkey, DEFAULT_LAUNCH_HOTKEY)
 import jump_list
 import windows
 import installed_apps
@@ -105,6 +106,7 @@ from launch_menu_registration import (RegistrationError, category_record, commit
     eligible_parent, files_exp_root_target, mime_sources, normalize_sources, records_for_sources,
     studio_core_root)
 from launch_virtual_tree import virtual_item_identity
+from launch_menu_copy import COPY_MIME, read_copy_many, commit_copy, snapshot_roots, common_parent
 from launch_json_move import (MOVE_MIME, decode_source,
                               PAGE_MOVE_MIME, decode_page_source)
 from context_menu_icons import context_action_icon
@@ -117,9 +119,10 @@ from windows_open_with import discover_open_with_apps, open_file_with_app
 from file_transfer_visual import transfer_state, pasted_paths_for, path_key, moved_source_parent_directories
 from context_menu_resolver import resolve_context_target
 from context_menu_config import load_context_menus, visible_context_entries
+from script_execution import run_in_powershell
 from context_menu_actions import (show_windows_properties, open_file_explorer, open_parent_folder,
                                   open_with_windows_dialog, open_folder_terminal, open_parent_powershell,
-                                  run_script_with_pause, rename_file_or_folder, move_to_recycle_bin, sort_browser_entries,
+                                  rename_file_or_folder, move_to_recycle_bin, sort_browser_entries,
                                   is_downloads_zip, read_git_commit_options, selected_git_commit_options, git_commit_preview,
                                   commit_tracked_changes)
 from menu_viewport import place_popup, main_cascade_anchor_x, MENU_SCREEN_MARGIN
@@ -676,6 +679,15 @@ class CascadeMenu(OrderDragMixin,QMenu):
         if self.filter_edit is not None and self.filter_edit.hasFocus():
             # Native QLineEdit Ctrl+C/V/X must never be stolen.
             return False
+        if key in (Qt.Key.Key_C, Qt.Key.Key_V):
+            action = self.activeAction()
+            row = action.data() if action is not None else None
+            origin, _ = resolve_context_target(row, getattr(self.launcher, 'authored_items', ()))
+            if origin == 'studio' and (key == Qt.Key.Key_C or self.launcher._launch_copy_snapshot()):
+                canonical = authored_cascade_row(row, self.launcher.authored_items)
+                finish_selection(selection_root(self), lambda: self.launcher.launch_json_clipboard_shortcut(
+                    key, canonical['page_id'], canonical['item_id']))
+                return True
         if key == Qt.Key.Key_V:
             if self._folder_container_row() is None:
                 return False
@@ -3780,7 +3792,7 @@ class Launcher(QWidget):
             self._dismiss_histories_when_inactive)
         self.history_choices.installEventFilter(self)
         self.history_choices.viewport().installEventFilter(self)
-        self.tray = QSystemTrayIcon(tray_icon(), self); self.tray.setToolTip('FRB Launch — Ctrl+Shift+;')
+        self.tray = QSystemTrayIcon(tray_icon(), self); self.tray.setToolTip('FRB Launch — ' + DEFAULT_LAUNCH_HOTKEY)
         traymenu = QMenu(self)
         traymenu.addAction('開く', self.summon)
         traymenu.addAction('設定フォルダーを開く', lambda:self.open_target(str(CONFIG.parent)))
@@ -6962,6 +6974,7 @@ class Launcher(QWidget):
             return
         self._add_registration_menu_actions(
             menu, page_id, parent_id, allow_file=False, allow_category=False)
+        self._add_launch_copy_actions(menu, page_id, parent_id, allow_source=False)
         self._show_launch_json_context_popup(menu, point, column='exp')
 
     def handle_launch_drop(self, identity, mime):
@@ -7217,8 +7230,8 @@ class Launcher(QWidget):
             self.error('Launchメニュー登録解除失敗: ' + str(exc))
             return False
 
-    def _selected_launch_json_items(self, clicked):
-        """Never turn filesystem rows or projected bookmarks into Delete targets."""
+    def _selected_launch_json_items(self, clicked, *, strict=False):
+        """Resolve List selection to authored identities; strict copy refuses mixed rows."""
         identity = virtual_item_identity(clicked) if clicked else None
         if not identity or not identity.get('item_id'):
             return []
@@ -7226,17 +7239,152 @@ class Launcher(QWidget):
         if view is None or getattr(view, '_virtual_directory_node', None) is None:
             return [(identity['page_id'], identity['item_id'])]
         selected = []
-        for item in view.middle.tree.selectedItems():
+        tree = view.middle.tree
+        items = sorted(tree.selectedItems(), key=tree.indexOfTopLevelItem)
+        current = (identity['page_id'], identity['item_id'])
+        # A blank/List-background menu represents its containing category,
+        # not a stale selection inside that category.
+        if strict and not any(virtual_item_identity((view.row_data(item) or {}).get('_launch_virtual_node')) == identity
+                              for item in items):
+            return [current]
+        for item in items:
             row = view.row_data(item) or {}
             node = row.get('_launch_virtual_node')
             target = virtual_studio_target(node, self.pages, self.authored_items)
             if not target or target.get('kind') != 'item':
-                return [(identity['page_id'], identity['item_id'])]
+                return [] if strict else [(identity['page_id'], identity['item_id'])]
             pair = (target['page_id'], target['item_id'])
             if pair not in selected:
                 selected.append(pair)
         current = (identity['page_id'], identity['item_id'])
         return selected if current in selected and len(selected) > 1 else [current]
+
+    def _launch_copy_protected(self):
+        options = self.expanded_options or {}
+        return ((str(options.get('page_id') or 'system'),
+                 str(options.get('files_item_id') or 'folders')),)
+
+    def _launch_copy_row(self, page_id, item_id):
+        return next((r for r in self.authored_items
+                     if r.get('page_id') == page_id and r.get('item_id') == item_id
+                     and r.get('enabled', True)), None)
+
+    def _launch_copy_snapshot(self):
+        # The OS clipboard token is only valid for our own captured snapshot.
+        # No untrusted external JSON is ever interpreted as an action definition.
+        mime = QApplication.clipboard().mimeData()
+        token = getattr(self, '_launch_copy_token', None)
+        if token and mime is not None and mime.hasFormat(COPY_MIME):
+            if bytes(mime.data(COPY_MIME)) == token:
+                return getattr(self, '_launch_copy_rows', None)
+        return None
+
+    def launch_copy_action(self, page_id, item_id, *, identities=None):
+        try:
+            targets = [(page_id, item_id)] if identities is None else identities
+            rows = read_copy_many(CONFIG, targets, protected=self._launch_copy_protected())
+            import uuid
+            token = uuid.uuid4().hex.encode('ascii')
+            mime = QMimeData()
+            mime.setData(COPY_MIME, token)
+            self._launch_copy_token, self._launch_copy_rows = token, rows
+            QApplication.clipboard().setMimeData(mime)
+            self.footer.setText(f'Launch登録情報を{len(rows)}件コピーしました。')
+            return True
+        except (RegistrationError, OSError, ValueError) as exc:
+            self.error('Launchメニューコピー失敗: ' + str(exc))
+            return False
+
+    def _launch_copy_destination(self, page_id, item_id=''):
+        if not item_id:
+            return page_id, ''
+        row = self._launch_copy_row(page_id, item_id)
+        if row is None:
+            return None
+        return page_id, (item_id if row.get('item_kind') == 'category'
+                         else row.get('parent_item_id') or '')
+
+    def launch_paste_action(self, page_id, parent_id, *, duplicate_id=None, duplicate_targets=None):
+        try:
+            protected = self._launch_copy_protected()
+            duplicating = duplicate_targets is not None or duplicate_id is not None
+            if duplicating:
+                targets = duplicate_targets if duplicate_targets is not None else [(page_id, duplicate_id)]
+                rows = read_copy_many(CONFIG, targets, protected=protected)
+                destination = common_parent(rows)
+                if destination is None:
+                    raise RegistrationError('複製は同じ親階層の項目を選択してください。')
+                page_id, parent_id = destination
+            else:
+                rows = self._launch_copy_snapshot()
+            if not rows:
+                return False
+            root = studio_core_root(LAUNCH_HOME, self.expander().values.get('studio_root', ''))
+            verb = 'Launchメニュー複製' if duplicating else 'Launchメニュー貼り付け'
+            result = processing_display(FilesOperationProgress).run_background(
+                lambda: commit_copy(CONFIG, root, rows, page_id, parent_id, protected=protected),
+                MESSAGE, verb=verb, parent=self)
+            self.reload(force=True)
+            self.info_notice(f"{verb}：{result['summary']['added']}件追加しました。")
+            return True
+        except (RegistrationError, OSError, ValueError, RuntimeError) as exc:
+            self.error('Launchメニュー貼り付け・複製失敗: ' + str(exc))
+            return False
+
+    def _launch_batch_destination(self, page_id, item_id, identities):
+        if identities is None or len(identities) == 1:
+            return self._launch_copy_destination(page_id, item_id)
+        # Multi-selection has no unique clicked category. Paste into the
+        # common parent (same as blank List); never choose an arbitrary child.
+        rows = [self._launch_copy_row(pg, iid) for pg, iid in identities]
+        if not rows or any(r is None for r in rows):
+            return None
+        parents = {(r['page_id'], r.get('parent_item_id') or '') for r in rows}
+        return next(iter(parents)) if len(parents) == 1 else None
+
+    def _add_launch_copy_actions(self, menu, page_id, item_id='', *, allow_source=True,
+                                 allow_paste=True, identities=None):
+        targets = tuple([(page_id, item_id)] if identities is None else identities)
+        rows = [self._launch_copy_row(pg, iid) for pg, iid in targets]
+        protected = self._launch_copy_protected()
+        can_copy = bool(allow_source and targets and all(
+            r and r.get('launch_source') != 'browser_bookmarks' and pair not in protected
+            for pair, r in zip(targets, rows)))
+        destination = self._launch_batch_destination(page_id, item_id, identities)
+        snapshot = self._launch_copy_snapshot()
+        can_paste = bool(allow_paste and destination and snapshot and not any(
+            (r.get('page_id'), r.get('item_id')) == destination for r in snapshot))
+        if can_paste and destination in protected:
+            can_paste = all(r.get('item_kind') == 'directory' for r in snapshot_roots(snapshot))
+        can_duplicate = can_copy and (len(targets) == 1 or destination is not None)
+        suffix = f'（{len(targets)}件）' if len(targets) > 1 else ''
+        menu.addSeparator()
+        for title, icon_key, enabled, callback in (
+            ('コピー' + suffix, 'copy', can_copy,
+             lambda: self.launch_copy_action(page_id, item_id, identities=targets)),
+            ('貼り付け', 'paste', can_paste, lambda: self.launch_paste_action(*destination)),
+            ('複製' + suffix, 'copy', can_duplicate,
+             lambda: self.launch_paste_action(page_id, '', duplicate_targets=targets)),
+        ):
+            action = menu.addAction(title)
+            action.setIcon(context_action_icon(icon_key))
+            action.setIconVisibleInMenu(True)
+            action.setEnabled(enabled)
+            action.triggered.connect(lambda checked=False, fn=callback: fn())
+
+    def launch_json_clipboard_shortcut(self, key, page_id, item_id='', *, allow_source=True,
+                                       identities=None):
+        if key == Qt.Key.Key_C and allow_source and item_id:
+            targets = tuple([(page_id, item_id)] if identities is None else identities)
+            if targets and not any(pair in self._launch_copy_protected() for pair in targets):
+                processing_display().run(lambda: self.launch_copy_action(page_id, item_id, identities=targets))
+            return True
+        if key == Qt.Key.Key_V:
+            dest = self._launch_batch_destination(page_id, item_id, identities)
+            if dest and self._launch_copy_snapshot():
+                self.launch_paste_action(*dest)
+            return True  # Never treat an authored virtual folder as a filesystem path.
+        return False
 
     def show_virtual_launch_context(self, identity, point, *, list_context=False,
                                     return_menu=False):
@@ -7293,6 +7441,11 @@ class Launcher(QWidget):
                     lambda checked=False, iid=target['item_id']:
                     QTimer.singleShot(0, lambda: self.launch_configuration_studio(
                         item_id=iid)))
+        if target is not None:
+            identities = (self._selected_launch_json_items(identity, strict=True)
+                          if list_context and target['kind'] == 'item' else None)
+            self._add_launch_copy_actions(menu, target['page_id'], target.get('item_id', ''),
+                                          identities=identities)
         reference = menu.addAction('JSON参照IDをコピー')
         reference.setIcon(context_action_icon('copy'))
         reference.setEnabled(bool(item_id) and len(selected_unregister) <= 1)
@@ -9347,7 +9500,7 @@ class Launcher(QWidget):
     def register_key(self):
         """Register the normal opener plus all enabled Page-root item keys."""
         hwnd = int(self.winId())
-        key = (self.data or {}).get('launch_hotkey', 'Ctrl+Shift+;')
+        key = effective_launch_hotkey(self.data or {})
         prior_hwnd = getattr(self, '_registered_hotkey_hwnd', 0)
         if key != self.registered_key or hwnd != prior_hwnd:
             if prior_hwnd:
@@ -9356,6 +9509,7 @@ class Launcher(QWidget):
                 windows.hotkey(hwnd, key)
                 self.registered_key = key
                 self._registered_hotkey_hwnd = hwnd
+                self.tray.setToolTip('FRB Launch — ' + key)
                 DIAG.info('LAUNCH_HOTKEY registered key=%s hwnd=%s', key, hwnd)
             except Exception as exc:
                 self.registered_key = ''
@@ -12589,6 +12743,25 @@ class Launcher(QWidget):
             return True
         if (pane is self.expanded_view.middle
                 and event.modifiers() == Qt.KeyboardModifier.ControlModifier):
+            if key in (Qt.Key.Key_C, Qt.Key.Key_V):
+                selected = pane.tree.selectedItems()
+                current = selected[0] if selected else None
+                row = self.expanded_view.row_data(current) if current is not None else None
+                node = (row or {}).get('_launch_virtual_node') or (
+                    getattr(self.expanded_view, '_virtual_directory_node', None) if not selected else None)
+                target = virtual_studio_target(node, self.pages, self.authored_items)
+                if target is not None:
+                    identities = (self._selected_launch_json_items(node, strict=True)
+                                  if selected and target['kind'] == 'item' else None)
+                    self.launch_json_clipboard_shortcut(key, target['page_id'], target.get('item_id', ''),
+                                                        allow_source=bool(selected), identities=identities)
+                    event.accept()
+                    return True
+                if node is not None and getattr(self.expanded_view, '_virtual_directory_node', None) is not None:
+                    # A projected/runtime row is not a physical path or a
+                    # writable registration. Never fall back to partial copy.
+                    event.accept()
+                    return True
             if key in (Qt.Key.Key_C, Qt.Key.Key_X):
                 self.copy_expanded_selected_paths(cut=(key == Qt.Key.Key_X))
                 event.accept()
@@ -13151,6 +13324,17 @@ class Launcher(QWidget):
                     if cascade is not None and cascade.handle_file_shortcut(k, event.modifiers()):
                         event.accept()
                         return True
+                    if (k in (Qt.Key.Key_C, Qt.Key.Key_V)
+                            and event.modifiers() == Qt.KeyboardModifier.ControlModifier
+                            and obj in (self.list, self.list.viewport())):
+                        current = self.list.currentItem()
+                        row = current.data(0, Qt.ItemDataRole.UserRole) if current else None
+                        origin, _ = resolve_context_target(row, self.authored_items)
+                        if origin == 'studio':
+                            canonical = authored_cascade_row(row, self.authored_items)
+                            if self.launch_json_clipboard_shortcut(k, canonical['page_id'], canonical['item_id']):
+                                event.accept()
+                                return True
             if ctrl and k==Qt.Key.Key_F:
                 self.focus_search();return True
             # When the caret is in the main search editor, cursor navigation
@@ -13808,6 +13992,8 @@ class Launcher(QWidget):
                 detail.triggered.connect(
                     lambda checked=False, iid=studio_properties_item_id:
                     QTimer.singleShot(0, lambda: self.launch_configuration_studio(item_id=iid)))
+                self._add_launch_copy_actions(launch_sub, registration_row['page_id'],
+                                              registration_row['item_id'])
                 unregister = launch_sub.addAction('登録解除...')
                 unregister.setIcon(context_action_icon('delete'))
                 unregister.triggered.connect(
@@ -13915,6 +14101,7 @@ class Launcher(QWidget):
                 created.setIcon(context_action_icon('new_category'))
             if props is not None:
                 props.setIcon(context_action_icon('properties'))
+            self._add_launch_copy_actions(menu, self.page_id, allow_source=False)
         elif origin == 'studio':
             menu = self._create_files_context_menu(
                 context_parent if context_parent is not None else self)
@@ -13922,6 +14109,9 @@ class Launcher(QWidget):
                                    lambda checked=False, item_id=row['item_id']: self.launch_configuration_studio(item_id=item_id))
             if props is not None:
                 props.setIcon(context_action_icon('properties'))
+            canonical = authored_cascade_row(row, self.authored_items)
+            if canonical is not None:
+                self._add_launch_copy_actions(menu, canonical['page_id'], canonical['item_id'])
         elif origin in ('file', 'folder'):
             # The expanded middle pane passes its actual selection, rather
             # than silently acting on the one row that was right-clicked.
@@ -13977,8 +14167,9 @@ class Launcher(QWidget):
                 menu.setMinimumWidth(218)
                 menu.setMaximumWidth(225)
             from commander.viewdef import companion_viewdef
+            from script_execution import SCRIPT_ACTIONS, supports_script
             allowed = {d['action_id'] for d in actions if d.get('action_id')
-                       and not (d['action_id'] == 'run_with_pause' and Path(path).suffix.casefold() not in ('.ps1', '.py'))
+                       and not (d['action_id'] in SCRIPT_ACTIONS and not supports_script(path))
                        and not (d['action_id'] == 'commander_run' and
                                 companion_viewdef(path) is None)
                        and not (d['action_id'] == 'extract_all' and Path(path).suffix.casefold() != '.zip')}
@@ -14546,8 +14737,16 @@ class Launcher(QWidget):
                 workspace = launch_workspace_root(self, path)
                 QTimer.singleShot(75, lambda p=path, root=workspace:
                     guarded_open(self, p, root))
-            elif action_id == 'run_with_pause' and kind == 'file':
-                run_script_with_pause(path)
+            elif action_id == 'run_in_powershell' and kind == 'file':
+                run_in_powershell(path)
+            elif action_id == 'run_with_completion' and kind == 'file':
+                from script_completion_ui import ScriptCompletionController
+                controller = getattr(self, '_script_completion_controller', None)
+                if controller is None:
+                    controller = ScriptCompletionController(QApplication.instance(),
+                        STATE / 'ScriptRunLogs', lambda: theme_family(self.color_theme) != 'light')
+                    self._script_completion_controller = controller
+                controller.submit(path)
             elif action_id == 'open_explorer':
                 open_file_explorer(path)
             elif action_id == 'open_terminal':
@@ -15023,6 +15222,92 @@ class Launcher(QWidget):
         QApplication.quit()
 
 
+
+
+class LaunchStartupSplash(QWidget):
+    """Compact native splash shown only during the first visible startup."""
+
+    _RADIUS = 12
+
+    def __init__(self, light):
+        super().__init__(None, Qt.SplashScreen | Qt.FramelessWindowHint)
+        self._light = bool(light)
+        self._headline_font = QFont('Segoe UI', 10)
+        self._subtitle_font = QFont('Segoe UI', 9)
+        self._headline = 'FRB Launch  起動中...'
+        self._subtitle = '画面を準備しています'
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setFixedSize(340, 112)
+        self.setWindowTitle(self._headline)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(22)
+        shadow.setOffset(0, 5)
+        shadow.setColor(QColor(0, 0, 0, 55))
+        self.setGraphicsEffect(shadow)
+
+    def showEvent(self, event):
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            geometry = screen.availableGeometry()
+            self.move(geometry.center().x() - self.width() // 2,
+                      geometry.center().y() - self.height() // 2)
+        super().showEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        outer = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+        path = QPainterPath()
+        path.addRoundedRect(outer, self._RADIUS, self._RADIUS)
+        gradient = QLinearGradient(0, outer.top(), 0, outer.bottom())
+        if self._light:
+            gradient.setColorAt(0, QColor(222, 237, 227))
+            gradient.setColorAt(1, QColor(183, 205, 190))
+            border = QColor(167, 191, 177)
+            fill = QColor(246, 250, 247)
+            outline = QColor(187, 206, 193)
+            headline = QColor(36, 74, 59)
+            subtitle = QColor(89, 119, 104)
+        else:
+            gradient.setColorAt(0, QColor(104, 116, 107))
+            gradient.setColorAt(1, QColor(55, 71, 62))
+            border = QColor(193, 203, 192)
+            fill = QColor(32, 43, 41)
+            outline = QColor(101, 122, 112)
+            headline = QColor(235, 241, 238)
+            subtitle = QColor(170, 188, 180)
+        painter.fillPath(path, gradient)
+        painter.setPen(QPen(border, 1.0))
+        painter.drawPath(path)
+        inner = QRectF(5.5, 5.5, self.width() - 11.0, self.height() - 11.0)
+        inner_path = QPainterPath()
+        inner_path.addRoundedRect(inner, self._RADIUS - 4, self._RADIUS - 4)
+        painter.fillPath(inner_path, fill)
+        painter.setPen(QPen(outline, 1.0))
+        painter.drawPath(inner_path)
+        painter.setPen(headline)
+        painter.setFont(self._headline_font)
+        painter.drawText(QRect(16, 28, self.width() - 32, 28),
+                         Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextSingleLine,
+                         self._headline)
+        painter.setPen(subtitle)
+        painter.setFont(self._subtitle_font)
+        painter.drawText(QRect(16, 59, self.width() - 32, 25),
+                         Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextSingleLine,
+                         self._subtitle)
+
+
+def should_show_startup_splash(requested_jump_item, silent_start):
+    return requested_jump_item is not None or not silent_start
+
+
+def load_startup_splash_light():
+    settings = QSettings(str(STATE / 'state.ini'), QSettings.IniFormat)
+    theme = normalize_theme(settings.value('appearance_theme', 'dark'))
+    return theme_family(theme) == 'light'
+
+
 def report_desktop_startup_ready(hook_active):
     """Source-run console notice; called once Qt can dispatch events."""
     if getattr(sys, 'frozen', False) or sys.stdout is None:
@@ -15045,13 +15330,16 @@ def report_desktop_startup_ready(hook_active):
 
 def main():
     requested_jump_item = jump_list.requested_item(sys.argv[1:])
+    silent_start = '--silent' in sys.argv[1:]
     # Set an explicit identity BEFORE creating any taskbar windows/Jump Lists.
     try:
         jump_list.set_process_app_id()
     except Exception:
         DIAG.exception('JUMP_LIST app identity unavailable')
-    # Qt must not interpret our Jump List switch as a Qt command-line option.
-    qt_args = [arg for arg in sys.argv if not arg.startswith(jump_list.IPC_SWITCH)]
+    # Qt must not interpret Launch-specific switches as Qt options.
+    qt_args = [sys.argv[0]] + [arg for arg in sys.argv[1:]
+                              if not arg.startswith(jump_list.IPC_SWITCH)
+                              and arg not in ('--silent', '--preview')]
     app=QApplication(qt_args);app.setQuitOnLastWindowClosed(False)
     # Safety net for scrollbars added in future Qt widgets/menus. Existing
     # themed views override the track color to match their own surface.
@@ -15061,6 +15349,9 @@ def main():
     name='FRBLaunch-'+os.environ.get('USERNAME',os.environ.get('USER','default'))
     lock=QLockFile(str(STATE/'instance.lock'));lock.setStaleLockTime(0)
     if not lock.tryLock(0):
+        # An automatic startup must not wake an already-running instance.
+        if silent_start and not requested_jump_item:
+            return 0
         payload = (jump_list.ipc_command(requested_jump_item)
                    if requested_jump_item else b'show\n')
         client=QLocalSocket();client.connectToServer(name)
@@ -15073,13 +15364,31 @@ def main():
     if not server.listen(name):raise RuntimeError(server.errorString())
     # First install only: seed menu preferences; never reset an existing user state.
     ensure_initial_state_ini(LAUNCH_HOME / 'defaults' / 'state.ini', STATE / 'state.ini')
+    startup_splash = None
+    if should_show_startup_splash(requested_jump_item, silent_start):
+        startup_splash = LaunchStartupSplash(load_startup_splash_light())
+        startup_splash.show()
+        app.processEvents()
+
+    def close_startup_splash():
+        nonlocal startup_splash
+        if startup_splash is None:
+            return
+        startup_splash.close()
+        startup_splash.deleteLater()
+        startup_splash = None
+
     from third_column_host_options import initialize_app_embedding_runtime
-    initialize_app_embedding_runtime(LAUNCH_HOME)
-    window=Launcher()
-    # Prime Qt WebEngine before any launcher window is shown.  Unlike a
-    # delayed on-screen warm-up, this avoids shifting the first-use flash
-    # from the Browser click to the already-visible Files screen.
-    window.prepare_browser_before_first_show()
+    try:
+        initialize_app_embedding_runtime(LAUNCH_HOME)
+        window=Launcher()
+        # Prime Qt WebEngine before any launcher window is shown.  Unlike a
+        # delayed on-screen warm-up, this avoids shifting the first-use flash
+        # from the Browser click to the already-visible Files screen.
+        window.prepare_browser_before_first_show()
+    except Exception:
+        close_startup_splash()
+        raise
     # Independent of the main window's initial hidden/tray state. Do not
     # show the notice again within this process unless explicitly requested.
     QTimer.singleShot(1500, window.maybe_show_pointer_warp_notice)
@@ -15367,13 +15676,18 @@ def main():
             sock.disconnected.connect(lambda socket=sock: finish_ipc(socket))
     server.newConnection.connect(wake)
     if requested_jump_item:
-        QTimer.singleShot(0, lambda: window.summon_menu(requested_jump_item))
-    # Initial registration was scheduled when Launcher first read its Data JSON.
-    # A Jump List selection only relays the item id to this resident process.
-    if '--preview' in sys.argv:
+        QTimer.singleShot(0, lambda: (window.summon_menu(requested_jump_item),
+                                      close_startup_splash()))
+    elif not silent_start:
+        # Normal EXE/source invocation is an explicit request to open Launch.
+        # Reuse the former --preview path, including guarded focus recovery.
+        # A Jump List invocation already has its own targeted opening above.
         initial_foreground = windows.foreground()
         window.summon()
-        request_executable_open_focus(initial_foreground, 'exe_preview')
+        request_executable_open_focus(initial_foreground, 'exe_startup')
+        QTimer.singleShot(0, close_startup_splash)
+    else:
+        close_startup_splash()
     # Report only after initialization and once Qt starts dispatching events.
     # Do not announce readiness from the BAT or merely from process creation.
     if not getattr(sys, 'frozen', False) and sys.stdout is not None:

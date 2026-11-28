@@ -1,11 +1,11 @@
 """Windows filesystem actions for FRB Launch's declarative context menus."""
 import ctypes
-import base64
 from ctypes import wintypes
 import os
 from pathlib import Path
 from filesystem_visibility import is_hidden_attribute
 import subprocess
+from process_runner import run_internal_process
 
 INVALID_WIN_CHARS = set('<>:"/\\|?*')
 RESERVED_WIN_NAMES = {'CON', 'PRN', 'AUX', 'NUL',
@@ -103,74 +103,6 @@ def open_parent_powershell(path):
 
 
 
-def _powershell_literal(value):
-    """Quote an arbitrary Windows path as PowerShell single-quoted *data*."""
-    return "'" + str(value).replace("'", "''") + "'"
-
-
-def paused_script_command(path):
-    """Return a PowerShell EncodedCommand that retains its own console.
-
-    Do not use cmd /c string interpolation, because files may contain shell
-    metacharacters. Run scripts inside a *child* process so script-level exit
-    does not bypass the parent's final Read-Host prompt.
-    """
-    path = Path(path).resolve()
-    suffix = path.suffix.casefold()
-    if suffix not in ('.ps1', '.py'):
-        raise ValueError('Pause付き実行は .ps1 / .py ファイルのみ対象です')
-    if not path.is_file():
-        raise FileNotFoundError('実行するスクリプトが見つかりません: ' + str(path))
-    if not path.parent.is_dir():
-        raise FileNotFoundError('スクリプトのフォルダーが見つかりません: ' + str(path.parent))
-
-    # Match the existing file-index execution route (file_index.launch_steps).
-    # For .ps1, use a child PowerShell so `exit` inside the script does not
-    # close this wrapper before the user can read the output.
-    runner = "& powershell.exe -NoProfile -File " if suffix == '.ps1' else "& py.exe -3 "
-    # PowerShell may initialize its location independently of CreateProcess's
-    # working directory. Set both the PowerShell location and the process cwd
-    # before spawning the child interpreter (.ps1 or .py).
-    work_dir = _powershell_literal(path.parent)
-    command = (
-        "$ErrorActionPreference = 'Stop'\n"
-        "$exitCode = 1\n"
-        "try {\n"
-        f"    Set-Location -LiteralPath {work_dir}\n"
-        "    [System.Environment]::CurrentDirectory = (Get-Location).ProviderPath\n"
-        "    Write-Host '[実行ファイル]'\n"
-        f"    Write-Host {_powershell_literal(path)}\n"
-        "    Write-Host ''\n"
-        "    Write-Host '[作業フォルダー]'\n"
-        "    Write-Host ((Get-Location).ProviderPath)\n"
-        "    Write-Host ''\n"
-        "    Write-Host '-------- 実行開始 --------'\n"
-        "    Write-Host ''\n"
-        f"    {runner}{_powershell_literal(path)}\n"
-        "    $exitCode = $LASTEXITCODE\n"
-        "    if ($null -eq $exitCode) { $exitCode = 0 }\n"
-        "    Write-Host ''\n"
-        "    Write-Host ('[終了コード] ' + $exitCode)\n"
-        "} catch {\n"
-        "    Write-Host ('[起動エラー] ' + $_.Exception.Message) -ForegroundColor Red\n"
-        "} finally {\n"
-        "    Write-Host ''\n"
-        "    [void](Read-Host '実行終了。Enterでウィンドウを閉じます')\n"
-        "}\n"
-    )
-    encoded = base64.b64encode(command.encode('utf-16-le')).decode('ascii')
-    return ['powershell.exe', '-NoProfile', '-NoLogo', '-EncodedCommand', encoded]
-
-
-def run_script_with_pause(path):
-    """Run a local .ps1/.py in a fresh visible PowerShell console and pause."""
-    _windows_only()
-    command = paused_script_command(path)
-    subprocess.Popen(command,
-                     cwd=str(Path(path).resolve().parent),
-                     creationflags=getattr(subprocess, 'CREATE_NEW_CONSOLE', 0))
-
-
 def rename_file_or_folder(path, new_name):
     """Rename in the same directory; never overwrite an existing file/folder."""
     path = Path(path)
@@ -226,7 +158,7 @@ def is_downloads_zip(path):
 
 
 def _git(repo, *arguments, timeout=30):
-    result = subprocess.run(['git', *arguments], cwd=str(repo),
+    result = run_internal_process(['git', *arguments], cwd=str(repo),
                             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()
@@ -326,7 +258,7 @@ def commit_tracked_changes(repository, message, include_untracked=False):
     if top != repository.resolve():
         raise ValueError('リポジトリのルートではありません')
     _git(repository, 'add', '-A' if include_untracked else '-u', timeout=60)
-    status = subprocess.run(['git', 'diff', '--cached', '--quiet'], cwd=str(repository),
+    status = run_internal_process(['git', 'diff', '--cached', '--quiet'], cwd=str(repository),
                             capture_output=True, text=True, errors='replace', timeout=30)
     if status.returncode == 0:
         raise ValueError('ステージングされた変更はありません')

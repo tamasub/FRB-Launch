@@ -30,12 +30,14 @@ def test_theme_from_launch_not_reparented_rod():
 
 
 def test_hotkey_rebinds_on_native_hwnd_change():
+    from menu_hotkeys import effective_launch_hotkey
     calls = []
     win = NS(unhotkey=lambda hwnd, key_id=1: calls.append(('remove', hwnd, key_id)),
              hotkey=lambda hwnd, key: calls.append(('register', hwnd, key)))
     method = isolated_method('register_key', {'windows': win, 'DIAG': NS(info=lambda *args: None),
                                                'MENU_HOTKEY_ID_START': 100,
-                                               'menu_shortcuts': lambda config: []})
+                                               'menu_shortcuts': lambda config: [],
+                                               'effective_launch_hotkey': effective_launch_hotkey})
     class Window:
         registered_key = 'Ctrl+Shift+;'
         _registered_hotkey_hwnd = 17
@@ -43,11 +45,12 @@ def test_hotkey_rebinds_on_native_hwnd_change():
         data = {'launch_hotkey': 'Ctrl+Shift+;'}
         authored_items = []
         error = Mock()
+        tray = NS(setToolTip=Mock())
         winId = lambda self: 25
     window = Window()
     method(window)
     assert ('remove', 17, 1) in calls
-    assert ('register', 25, 'Ctrl+Shift+;') in calls
+    assert ('register', 25, 'Ctrl+Shift+↑') in calls
     assert window._registered_hotkey_hwnd == 25
     calls.clear()
     method(window)

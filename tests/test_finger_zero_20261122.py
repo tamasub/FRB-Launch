@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from finger_zero_keys import (
     QT_KEY_0, QT_KEY_1, QT_KEY_INSERT, QT_KEY_END, QT_KEY_MENU,
-    QT_KEY_LEFT, QT_KEY_RIGHT, QT_CONTROL_MODIFIER,
+    QT_KEY_LEFT, QT_KEY_RIGHT, QT_KEY_UP, QT_KEY_DOWN, QT_CONTROL_MODIFIER,
     QT_KEYPAD_MODIFIER, VK_NUMPAD0, VK_NUMPAD1, VK_APPS,
     finger_zero_action,
 )
@@ -71,9 +71,10 @@ class FingerZeroPolicyTests(unittest.TestCase):
                 self.assertIsNone(finger_zero_action(
                     key, mods, vk, in_dialog=in_dialog, in_files=in_files))
 
-    def test_ctrl_right_tabs_and_ctrl_left_backtabs(self):
+    def test_ctrl_arrows_map_to_native_keys(self):
         for key, action in ((QT_KEY_RIGHT, 'tab'),
-                            (QT_KEY_LEFT, 'backtab')):
+                            (QT_KEY_LEFT, 'escape'), (QT_KEY_UP, 'home'),
+                            (QT_KEY_DOWN, 'end')):
             for in_dialog, in_files in ((False, False), (True, False),
                                         (False, True)):
                 self.assertEqual(action, finger_zero_action(

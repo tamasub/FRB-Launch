@@ -5787,7 +5787,7 @@ class ExpandedLauncherView(QWidget):
         return False
 
     def _finger_zero_keyboard(self, obj, event):
-        """Launch-local right-hand keys: 0=Enter, Ctrl+arrows=Tab/Backtab.
+        """Launch-local right-hand keys: 0=Enter, Ctrl+arrows=Tab/Esc/Home/End.
 
         All modal dialog fields use the same route; keypad 1 is NEVER
         intercepted (including in dialogs). Normal Tab/Shift+Tab keep working.
@@ -5805,7 +5805,7 @@ class ExpandedLauncherView(QWidget):
             return False
         if (action == 'slash' or
                 (action == 'enter' and not self._finger_zero_is_text_entry(obj)) or
-                (action in ('tab', 'backtab') and
+                (action in ('tab', 'escape', 'home', 'end') and
                  not getattr(obj, 'ime_composing', False))):
             event.accept()
             if event.type() == QEvent.Type.KeyRelease or event.isAutoRepeat():
@@ -5816,14 +5816,15 @@ class ExpandedLauncherView(QWidget):
             else:
                 key = {'enter': Qt.Key.Key_Return,
                        'tab': Qt.Key.Key_Tab,
-                       'backtab': Qt.Key.Key_Backtab}[action]
-                modifiers = (Qt.KeyboardModifier.ShiftModifier if action == 'backtab'
-                             else Qt.KeyboardModifier.NoModifier)
+                       'escape': Qt.Key.Key_Escape,
+                       'home': Qt.Key.Key_Home,
+                       'end': Qt.Key.Key_End}[action]
+                modifiers = Qt.KeyboardModifier.NoModifier
                 QApplication.sendEvent(obj, QKeyEvent(QEvent.Type.KeyPress,
                                                       key, modifiers))
             return True
-        # Text editors still type real keypad 0 and 1. Ctrl+Left/Right are
-        # reserved for Launch focus navigation, as explicitly requested.
+        # Text editors still type real keypad 0 and 1. Ctrl+arrows are
+        # reserved for the Launch right-hand shortcuts.
         return False
 
     def _launch_action_menu_keyboard(self, obj, event):
