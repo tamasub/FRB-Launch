@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
                                QLabel, QLineEdit, QMenu, QPushButton, QSizeGrip, QStyle,
                                QStyledItemDelegate, QTreeView, QVBoxLayout, QWidget)
 from launch_appearance import theme_palette, theme_family
+from list_sort_header import ExplorerSortHeader, set_list_sort
 from browser_nav_icons import browser_navigation_icon
 from passive_header_drag import PassiveHeaderDrag
 from bookmark_cursor_follow import cursor_target
@@ -624,6 +625,7 @@ class RemoteFilesExplorer(QWidget):
         QApplication.clipboard().dataChanged.connect(self._clipboard_changed)
         self._rename_in_progress = None
         self.tree = FilesExpWheelTree(self)
+        self.tree.setHeader(ExplorerSortHeader(Qt.Orientation.Horizontal, self.tree))
         self.tree.pointer_follow_enabled = lambda: bool(getattr(
             launcher, 'pointer_warp_enabled', True))
         self.tree.setObjectName('filesExpTree')
@@ -1659,10 +1661,8 @@ class RemoteFilesExplorer(QWidget):
         header = self.tree.header()
         label = '配下：' + (MODES.get(mode) or '通常順') if eligible else 'フォルダー'
         self.model.setHeaderData(0, Qt.Orientation.Horizontal, label)
-        header.setSortIndicatorShown(bool(mode and mode.startswith('name')))
-        if mode and mode.startswith('name'):
-            header.setSortIndicator(0, Qt.SortOrder.AscendingOrder if mode.endswith('desc')
-                                    else Qt.SortOrder.DescendingOrder)
+        set_list_sort(header, 0, (mode or '').endswith('desc'),
+                      visible=bool(mode and mode.startswith('name')))
         header.setToolTip('選択中のフォルダー配下を名前順にソート。保存・解除は右クリック。'
                           if eligible else '物理フォルダー・Page全体の順序は変更しません。')
 

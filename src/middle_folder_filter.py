@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from search_matching import matches_search_text
+from list_sort import order_physical
 from middle_column_presentation import virtual_description, virtual_item_kind
 
 SORT_LABELS = {
@@ -93,7 +94,7 @@ def _row_search_content(row):
     return ' '.join((name, *(str(word) for word in keywords if word)))
 
 
-def filter_sort_folder_rows(rows, query='', mode='name'):
+def filter_sort_folder_rows(rows, query='', mode='name', *, type_label=None):
     """Search one directory, populate all visible metadata and sort safely.
 
     Folders stay above files. Dates, sizes and types are present in *every*
@@ -125,21 +126,5 @@ def filter_sort_folder_rows(rows, query='', mode='name'):
                                  row['_middle_size'] if mode.startswith('size') else '')
         result.append(row)
 
-    result.sort(key=lambda row: str(row.get('title', '')).casefold(),
-                reverse=mode == 'name_desc')
-    if mode.startswith('date') or mode.startswith('size'):
-        field = '_middle_mtime' if mode.startswith('date') else '_middle_size_bytes'
-        result.sort(key=lambda row: row[field] if row[field] is not None else 0,
-                    reverse=mode.endswith('desc'))
-        result.sort(key=lambda row: row[field] is None)
-    elif mode.startswith('type'):
-        result.sort(key=lambda row: row['_middle_type'].casefold(),
-                    reverse=mode.endswith('desc'))
-    elif mode.startswith('description'):
-        result.sort(key=lambda row: virtual_description(row).casefold(),
-                    reverse=mode.endswith('desc'))
-    elif mode.startswith('item_kind'):
-        result.sort(key=lambda row: virtual_item_kind(row).casefold(),
-                    reverse=mode.endswith('desc'))
-    result.sort(key=lambda row: row.get('item_kind') not in ('category', 'directory'))
-    return result
+    return order_physical(result, mode, type_label=type_label,
+                          description=virtual_description, item_kind=virtual_item_kind)

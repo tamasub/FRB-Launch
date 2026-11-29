@@ -43,8 +43,14 @@ def violations(root: Path = ROOT) -> list[str]:
                 continue
             creates_dialog = [call for call in ast.walk(node)
                 if isinstance(call, ast.Call) and _call_path(call) in ('QDialog', 'QMessageBox')]
+            for call in (c for c in ast.walk(node) if isinstance(c, ast.Call)
+                         and _call_path(c) == 'build_message_dialog'):
+                if (filename, node.name) not in {('src/app.py', 'show_launch_notice'),
+                                                 ('src/remote_confirmation.py', '__init__')}:
+                    issues.append(f'{filename}:{call.lineno}: bypasses shared message dialog entry')
             if not creates_dialog or (filename == 'src/remote_confirmation.py'
-                    and node.name == '__init__'):
+                    and node.name == '__init__') or (filename == 'src/message_dialog.py'
+                    and node.name == 'build_message_dialog'):
                 continue
             # Each constructor must be in the same function as the common runner.
             # Tests deliberately reject constructors that rely on manual Remote

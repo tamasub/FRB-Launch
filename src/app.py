@@ -48,6 +48,7 @@ from core import load, Expander, searchable_rows, column_filter_match, join_sele
 from search_matching import matches_search_text, matches_choice_search
 from ime_input import initialize_halfwidth_english
 from search_result_order import display_columns, sort_search_pairs
+from list_sort_header import ExplorerSortHeader, set_list_sort
 from selection_scope import (update_visible_checks, leave_global_choice_selection,
                              global_choice_ids_in_results, filtered_selection_choices)
 from navigation_wrap import next_wrapped, move_tree_selection, next_page_ring_target
@@ -3524,6 +3525,8 @@ class Launcher(QWidget):
         self.list = ReorderTree(self); self.list.setObjectName('mainLaunchList'); self.list.setColumnCount(2); self.list.setHeaderHidden(True); self.list.setRootIsDecorated(False)
         self.list.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled, True)
         self.list.setHeaderLabels(['タイトル', '説明・場所'])
+        self.list.setHeader(ExplorerSortHeader(Qt.Orientation.Horizontal, self.list))
+        self.list.setHeaderHidden(True)
         header = self.list.header()
         header.setSectionsMovable(False)
         header.setStretchLastSection(False)  # both columns must be user-resizable
@@ -9513,11 +9516,9 @@ class Launcher(QWidget):
 
     def show_launch_notice(self, icon_type, title, message, *, owner=None):
         """Single-button QMessageBox also uses common Launch click/wheel gate."""
-        dialog = QMessageBox(self if owner is None else owner.window())
-        dialog.setIcon(icon_type)
-        dialog.setWindowTitle(str(title))
-        dialog.setText(str(message))
-        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        from message_dialog import build_message_dialog
+        dialog = build_message_dialog(self if owner is None else owner.window(),
+                                      icon_type, title, message)
         self.run_launch_button_dialog(dialog)
 
     def ask_remote_confirmation(self, title, message, *, informative='',
@@ -10377,9 +10378,7 @@ class Launcher(QWidget):
     def apply_search_sort(self):
         if self.result_sort_column < 0 or not self.search.text().strip():
             return
-        order = (Qt.SortOrder.DescendingOrder if self.result_sort_desc
-                 else Qt.SortOrder.AscendingOrder)
-        self.list.header().setSortIndicator(self.result_sort_column, order)
+        set_list_sort(self.list.header(), self.result_sort_column, self.result_sort_desc)
         # Items are already sorted by sort_search_pairs() before insertion.
 
     def _read_expanded_options(self):

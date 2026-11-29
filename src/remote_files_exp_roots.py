@@ -5,6 +5,7 @@ this helper must not deserialize, change, or duplicate Launch's DataJSON.
 """
 
 import os
+from list_sort import order_text
 
 
 def registered_folder_roots(rows, expand):
@@ -55,4 +56,4 @@ def subdirectories(path):
                     continue
     except (OSError, ValueError):
         return []
-    return sorted(result, key=lambda part: part[0].casefold())
+    return order_text(result, lambda part: part[0])

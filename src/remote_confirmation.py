@@ -328,18 +328,13 @@ class RemoteConfirmation:
                  yes_text=None, no_text=None, rich_text=False,
                  warning=False, information=False, owner=None):
         self.launcher = launcher  # Input routing is independent of dialog ownership.
-        self.dialog = QMessageBox(launcher if owner is None else owner.window())
+        from message_dialog import build_message_dialog
         icon = (QMessageBox.Icon.Warning if warning else
                 QMessageBox.Icon.Information if information else
                 QMessageBox.Icon.Question)
-        self.dialog.setIcon(icon)
-        self.dialog.setWindowTitle(str(title))
-        if rich_text:
-            self.dialog.setTextFormat(Qt.TextFormat.RichText)
-        self.dialog.setText(str(message))
-        if informative:
-            self.dialog.setInformativeText(str(informative))
-        self.dialog.setStandardButtons(self.YES | self.NO)
+        self.dialog = build_message_dialog(
+            launcher if owner is None else owner.window(), icon, title, message,
+            informative=informative, buttons=self.YES | self.NO, rich=rich_text)
         if yes_text is not None:
             self.dialog.button(self.YES).setText(yes_text)
         if no_text is not None:

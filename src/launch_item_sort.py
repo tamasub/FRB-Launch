@@ -14,6 +14,7 @@ from launch_menu_registration import (
     DOCUMENT_REF, VIEW_DEF, VIEW_ID, move_operation,
 )
 from middle_column_presentation import virtual_sort_mode_for_header
+from list_sort import order_text
 
 MODES = {
     'name': '名前 昇順', 'name_desc': '名前 降順',
@@ -47,8 +48,8 @@ def ordered_nodes(node, mode=None):
     def key(child):
         row = child.get('row') or {}
         value = child.get('title') if field == 'title' else row.get(field)
-        return str(value or '').casefold()
-    return sorted(children, key=key, reverse=mode.endswith('desc'))
+        return str(value or '')
+    return order_text(children, key, mode.endswith('desc'))
 
 
 class SortSession:

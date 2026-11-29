@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout,
 from folder_sort_preferences import load_directory_sort
 from middle_folder_filter import SORT_LABELS
 from folder_popup_sort import sort_physical_popup_records
+from list_sort import order_text
 from launch_virtual_tree import virtual_item_identity
 from launch_appearance import (theme_palette, slash_exp_floating_qss,
                                slash_exp_floating_colors,
@@ -859,7 +860,9 @@ class SlashExpMenu(QMenu):
         if not physical:
             return items
         return (pinned + remaining +
-                sort_physical_popup_records(physical, mode))
+                sort_physical_popup_records(physical, mode, type_label=getattr(
+                    getattr(getattr(self.launcher, 'expanded_view', None), 'middle', None),
+                    'file_type_label', None)))
 
     @staticmethod
     def _scan_physical_entries(folder):
@@ -877,9 +880,7 @@ class SlashExpMenu(QMenu):
                         continue
         except (OSError, ValueError):
             return [], []
-        folders.sort(key=lambda pair: pair[0].casefold())
-        files.sort(key=lambda name: os.path.basename(name).casefold())
-        return folders, files
+        return order_text(folders, lambda pair: pair[0]), order_text(files, os.path.basename)
 
     def _file_entries(self, folder, *, paths=None):
         if paths is None:

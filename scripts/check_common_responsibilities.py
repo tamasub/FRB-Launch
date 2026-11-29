@@ -40,6 +40,8 @@ def direct_calls(root):
             # Catch fallback forms such as (opener or subprocess.Popen)(...).
             if name != 'src/process_runner.py' and isinstance(node.func, ast.BoolOp) and any(call_path(x) in {a+'.Popen' for a in aliases} for x in node.func.values):
                 kind = 'process'
+            if name != 'src/list_sort_header.py' and method == 'setSortIndicator':
+                kind = 'list sort indicator'
             if name != 'src/processing_display.py' and method in ('setOverrideCursor','restoreOverrideCursor'):
                 kind = 'processing display'
             if name != 'src/script_completion_ui.py' and method in ('CompletionBalloon','CompletionStatusIcon'):

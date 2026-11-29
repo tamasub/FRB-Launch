@@ -1,61 +1,49 @@
-"""Explorer arrow convention: keep real folder sorting but flip only Qt's glyph.
-
-Uses the method from expanded_view.py itself with fake Qt objects, so tests
-run on headless Linux without PySide6 or a Windows GUI.
-"""
+"""Test the semantic direction and shared drawing, not native Qt enum inversion."""
 import ast
 from pathlib import Path
+from types import SimpleNamespace as NS
+from list_sort import chevron_points
 
-VIEW = Path(__file__).resolve().parents[1] / 'src' / 'expanded_view.py'
+ROOT = Path(__file__).resolve().parents[1]
+VIEW = ROOT / 'src' / 'expanded_view.py'
 
 
-def _live_sort_indicator_method():
-    module = ast.parse(VIEW.read_text(encoding='utf-8'))
-    cls = next(n for n in module.body if isinstance(n, ast.ClassDef)
-               and n.name == 'ExpandedLauncherView')
-    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef)
-                  and n.name == '_update_middle_header_sort')
-    # Function has no dependency on other view methods or Qt internals.
-    scope = {'Qt': type('Qt', (), {'SortOrder': type('SortOrder', (), {
-        'AscendingOrder': 'QtAscendingIndicator',
-        'DescendingOrder': 'QtDescendingIndicator'})})}
-    exec(compile(ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[])),
-                 str(VIEW), 'exec'), scope)
-    return scope['_update_middle_header_sort']
+def _method(path, name, scope):
+    module = ast.parse(path.read_text(encoding='utf-8'))
+    method = next(n for n in ast.walk(module) if isinstance(n, ast.FunctionDef) and n.name == name)
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[])), str(path), 'exec'), scope)
+    return scope[name]
 
 
 class Header:
     def __init__(self):
         self.indicator = None
+        self.shown = False
 
     def setSortIndicator(self, column, order):
         self.indicator = (column, order)
 
-
-class View:
-    def __init__(self, mode):
-        self._middle_sort_mode = mode
-        self._header = Header()
-        self.middle = type('Middle', (), {'tree': type('Tree', (), {
-            'header': lambda unused: self._header})()})()
+    def setSortIndicatorShown(self, shown):
+        self.shown = shown
 
 
 def test_all_columns_show_explorer_arrows_without_reversing_sort_mode():
-    update = _live_sort_indicator_method()
-    for mode, column, qt_arrow in (
-        ('name', 0, 'QtDescendingIndicator'),
-        ('name_desc', 0, 'QtAscendingIndicator'),
-        ('date_asc', 1, 'QtDescendingIndicator'),
-        ('date_desc', 1, 'QtAscendingIndicator'),
-        ('size_asc', 2, 'QtDescendingIndicator'),
-        ('size_desc', 2, 'QtAscendingIndicator'),
-        ('type_asc', 3, 'QtDescendingIndicator'),
-        ('type_desc', 3, 'QtAscendingIndicator'),
-    ):
-        view = View(mode)
-        update(view)
-        assert view._header.indicator == (column, qt_arrow), mode
-        assert view._middle_sort_mode == mode
+    Qt = NS(SortOrder=NS(AscendingOrder='asc', DescendingOrder='desc'))
+    set_sort = _method(ROOT/'src/list_sort_header.py', 'set_list_sort', {'Qt': Qt})
+    update = _method(VIEW, '_update_middle_header_sort', {'set_list_sort': set_sort})
+    for prefix, column in [('name', 0), ('date', 1), ('size', 2), ('type', 3)]:
+        for descending in (False, True):
+            mode = prefix + ('_desc' if descending else '' if prefix == 'name' else '_asc')
+            header = Header()
+            view = NS(_middle_sort_mode=mode, middle=NS(tree=NS(header=lambda: header)))
+            update(view)
+            assert header.indicator == (column, 'desc' if descending else 'asc')
+            assert header.shown and view._middle_sort_mode == mode
+            left, tip, right = chevron_points(10, 10, descending)
+            assert left[1] == right[1]
+            assert (tip[1] > left[1]) == descending
+    set_sort(header, 0, visible=False)
+    assert not header.shown
 
 
 def test_sort_order_is_still_managed_by_folder_data_not_qt_header():

@@ -168,5 +168,5 @@ def test_view_wiring_uses_virtual_headers_and_unmodified_files_headers():
     assert 'virtual_item_kind(row)' in source
     # Virtual mode shares the session sort; physical mode remains independent.
     assert 'self.launcher.toggle_launch_sort(scope(self._virtual_directory_node), logical_column)' in source
-    assert 'header.setSortIndicatorShown(bool(mode))' in source
+    assert "set_list_sort(header, column, (mode or '').endswith('desc'), visible=bool(mode))" in source
     assert "tree.setHeaderLabels(['名前', '更新日', 'サイズ', '種類', ''])" in source

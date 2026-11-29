@@ -1,0 +1,110 @@
+{
+  "base_zip": "FRB_Apps_AI_components_20261129_155746_093894(1).zip",
+  "files": [
+    {
+      "path": "FRB_Launch/README_LIST_SORT_DIALOG_20261129.md",
+      "before_sha256": null,
+      "after_sha256": "40635a2f84d8b22aee7dbcaea70c1dc7934f0ef8c206a34de7a416ccbad24b8b"
+    },
+    {
+      "path": "FRB_Launch/scripts/check_common_responsibilities.py",
+      "before_sha256": "cb4ef5014b3644cf7be1d3f6c8998d2f23ab1b41cef114701b03c04c9cadc0b5",
+      "after_sha256": "fd270c30954833fb96aa12224e5fec089d7c8d1c8afca1decb3e6e050acefbd7"
+    },
+    {
+      "path": "FRB_Launch/scripts/check_dialog_contract.py",
+      "before_sha256": "bf878071e694c53e51bee461b9fad62ecd04d7fa6945385efce0ff3e68a208ef",
+      "after_sha256": "4a32ec2903861d047774c4559af9c9aef5f8b6a460289fd6dee33b5de428f5fe"
+    },
+    {
+      "path": "FRB_Launch/src/app.py",
+      "before_sha256": "ced2da9026f6643059cf07246e19a93e85bf1593eaef537649d80051826fe0e1",
+      "after_sha256": "1252099b2e535dd567b149703b0fb8461da71a0ac8233d09ec42279a93122694"
+    },
+    {
+      "path": "FRB_Launch/src/expanded_view.py",
+      "before_sha256": "4100cf3ee5e242d3219a10a4a928954ebecaac4a67f4ae4f5c554b1ad290b904",
+      "after_sha256": "d98a2bf1dcd7f507034550334d64cefa25396af8f01fee180f43fe65613fa6ae"
+    },
+    {
+      "path": "FRB_Launch/src/folder_popup_sort.py",
+      "before_sha256": "f5a7d776582369ad651a069327f780e4b180d4381b647fa3b952d5de2eee9d04",
+      "after_sha256": "333d7d8a4b42e668cf35e4b4570c9408bb790183ce048baf5f0a15c48b6cb50a"
+    },
+    {
+      "path": "FRB_Launch/src/forge_action_host.py",
+      "before_sha256": "6f15d9dde845f58c35544f8bda2420053f63cc6862590cafdb98f379fa889d6a",
+      "after_sha256": "f4a583dfd01478d893699c11e8f0a8f46c92b9d2c3ea2daa3cd98adb5cad2527"
+    },
+    {
+      "path": "FRB_Launch/src/launch_item_sort.py",
+      "before_sha256": "bebce360186b1ee98808c60e5638d3e84afa310ac60aab53fef8d819d96388d0",
+      "after_sha256": "50bfecc35dd7c006543f1e43f3da779cb3b49128e94a1c618404acb58ead0b75"
+    },
+    {
+      "path": "FRB_Launch/src/list_sort.py",
+      "before_sha256": null,
+      "after_sha256": "6c12096d53d2f1b6574da5c5186a6e4889cd48107708ef60c1f530815614eca4"
+    },
+    {
+      "path": "FRB_Launch/src/list_sort_header.py",
+      "before_sha256": null,
+      "after_sha256": "e38f09f3f6a3f71487aca2d95d2bddd88ce587951c0153f3e00846e4e27ee4fc"
+    },
+    {
+      "path": "FRB_Launch/src/message_dialog.py",
+      "before_sha256": null,
+      "after_sha256": "e4b12b4cdef1652403ed6e666838db523fd57420595b4a13e4e344a6f220e2dc"
+    },
+    {
+      "path": "FRB_Launch/src/middle_folder_filter.py",
+      "before_sha256": "1ccf5440f3d07305e2b94b4d68bffa46fb074e421eec2698eb629bf45bc1e240",
+      "after_sha256": "fa0e20ec48dca9eb616d3a9e2a945f79284c26f9d1d9d47947428244f4ebe2c7"
+    },
+    {
+      "path": "FRB_Launch/src/remote_confirmation.py",
+      "before_sha256": "13c0fec0c46824dd6c2e3d31cddf4c5212178f1b31d95238d39cb903439894f3",
+      "after_sha256": "c59045e413c85842d11768d2f575bfa48e36657f8cb1551d1433e40b876b9859"
+    },
+    {
+      "path": "FRB_Launch/src/remote_files_exp_roots.py",
+      "before_sha256": "73f253606919caa83fd52af69f4447a34b76143b7740622a1673621891919d0d",
+      "after_sha256": "29e92365acd0280487b7b54138ea46b92b888f6d87cdacbfaf2355b8292824eb"
+    },
+    {
+      "path": "FRB_Launch/src/remote_files_explorer.py",
+      "before_sha256": "d00229fa1a1dcdb500309ea1e23941c66a5613044c3b75c6eeb990ca443900c2",
+      "after_sha256": "aa3ff7e83c2fa84b871ac2a2a3ea98aaa0660a3158f116271a42aed9483c5e65"
+    },
+    {
+      "path": "FRB_Launch/src/search_result_order.py",
+      "before_sha256": "a9431db6f0481770c60b4391e66ef86adc6a4097ebb0bb4a786be2828df78904",
+      "after_sha256": "667af3ea7eaa7a1d9196de9b91ef892670531193876b5914d6f3586b2a30c0d5"
+    },
+    {
+      "path": "FRB_Launch/src/slash_exp_navigation.py",
+      "before_sha256": "1c38c74ffc4943e4b436cfe9469a22407a07f16b92c2679d9cc52655b9d4df5b",
+      "after_sha256": "494431ab1265bb04af6cb9a62bd94662a5eaed035e753e7d59d820e4377b28be"
+    },
+    {
+      "path": "FRB_Launch/tests/test_launch_json_move_0269.py",
+      "before_sha256": "02f1fccf0efc4474bb25e1237f21e4ed5537ff56d9277ef072f7f907fac6c7e4",
+      "after_sha256": "b1cdcd1aeeb6fed8da17c1941788d85e52471b76d10747f06914c7ce6420f99a"
+    },
+    {
+      "path": "FRB_Launch/tests/test_list_sort_and_bounded_dialog_20261129.py",
+      "before_sha256": null,
+      "after_sha256": "f10b1a1cb4141b39e95c30d69e2268152cc55c318c759f2a400c8fc1a205a065"
+    },
+    {
+      "path": "FRB_Launch/tests/test_middle_explorer_sort_arrow_direction_20261101.py",
+      "before_sha256": "732ae29776282aba13c3a6e03e2fbe325def9163b92a140602e0db024e4e2e2d",
+      "after_sha256": "130eff924e78ff83c1644f853845dccefd7f3c3a39fbe4533c1a8d24b7ea55eb"
+    },
+    {
+      "path": "FRB_Launch/tests/test_middle_virtual_json_columns_20261111.py",
+      "before_sha256": "e3d63c58f88e3622bdaca3a171cfeef72ee17704708577312a525e0a3f871098",
+      "after_sha256": "5af8e37391b3bd2400501b30ea104929621c37cdf1e07761b925b5f9b7527a1e"
+    }
+  ]
+}

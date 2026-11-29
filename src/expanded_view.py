@@ -35,6 +35,7 @@ from context_menu_actions import rename_file_or_folder
 from pathlib import Path
 import os
 from middle_folder_filter import SORT_LABELS, filter_sort_folder_rows, sort_mode_for_header
+from list_sort_header import ExplorerSortHeader, set_list_sort
 from middle_column_presentation import (FILES_HEADERS, LAUNCH_HEADERS,
     virtual_description, virtual_item_kind)
 from folder_sort_preferences import (DEFAULT_SORT, load_directory_sort,
@@ -1820,6 +1821,8 @@ class ExpandedLauncherView(QWidget):
         for metadata_column in (1, 2, 3):
             tree.setItemDelegateForColumn(metadata_column, _ReadOnlyMetadataDelegate(tree))
         tree.setItemDelegateForColumn(4, _NavigationChevronDelegate(tree, right_inset=15))
+        tree.setHeader(ExplorerSortHeader(Qt.Orientation.Horizontal, tree))
+        tree.setHeaderHidden(False)
         header = tree.header()
         header.setObjectName('expandedMiddleColumnsHeader')
         # The metadata heading is secondary to file names. At roughly 80%
@@ -3229,17 +3232,13 @@ class ExpandedLauncherView(QWidget):
         column = (1 if mode.startswith(('date', 'description'))
                   else 2 if mode.startswith(('size', 'item_kind'))
                   else 3 if mode.startswith('type') else 0)
-        # Qt's native sort indicator artwork points opposite to the Explorer
-        # convention on this view/style. The rows themselves are sorted by
-        # filter_sort_folder_rows, with QTreeWidget sorting disabled; swap the
-        # indicator order ONLY to show ▲ for ascending and ▼ for descending.
-        direction = (Qt.SortOrder.AscendingOrder
-                     if mode.endswith('desc') else Qt.SortOrder.DescendingOrder)
-        self.middle.tree.header().setSortIndicator(column, direction)
+        set_list_sort(self.middle.tree.header(), column, mode.endswith('desc'))
 
     def _middle_header_clicked(self, logical_column):
         if getattr(self, '_main_search_active', False):
-            return  # Search result order is managed by the main search header.
+            if logical_column in (0, 1):
+                self.launcher.sort_search_column(logical_column)
+            return  # Use the same search result ordering as the classic List.
         if getattr(self, '_virtual_directory_node', None) is not None:
             from launch_item_sort import scope
             self.launcher.toggle_launch_sort(scope(self._virtual_directory_node), logical_column)
@@ -3259,11 +3258,8 @@ class ExpandedLauncherView(QWidget):
     def _update_launch_sort_header(self):
         mode = self.launcher.launch_sort_mode(self._virtual_directory_node)
         header = self.middle.tree.header()
-        header.setSortIndicatorShown(bool(mode))
-        if mode:
-            column = 1 if mode.startswith('description') else 2 if mode.startswith('item_kind') else 0
-            header.setSortIndicator(column, Qt.SortOrder.AscendingOrder if mode.endswith('desc')
-                                    else Qt.SortOrder.DescendingOrder)
+        column = 1 if (mode or '').startswith('description') else 2 if (mode or '').startswith('item_kind') else 0
+        set_list_sort(header, column, (mode or '').endswith('desc'), visible=bool(mode))
         header.setToolTip('ソート中：右クリックで順序保存・解除' if mode else
                           '列見出しをクリックしてソート（登録順は変更しません）')
 
@@ -3680,7 +3676,10 @@ class ExpandedLauncherView(QWidget):
         self._set_middle_columns_for_source(True)
         self.middle.search_details_columns = True
         self.middle.tree.setHeaderLabels(['タイトル', '説明・場所', '項目の種類', '', ''])
-        self.middle.tree.header().setSortIndicatorShown(False)
+        column = getattr(self.launcher, 'result_sort_column', -1)
+        set_list_sort(self.middle.tree.header(), column,
+                      getattr(self.launcher, 'result_sort_desc', False),
+                      visible=column in (0, 1))
         self.middle.label.setText('検索結果')
         self.middle.back.setEnabled(False)
         self.address_bar.set_logical_directory(search_breadcrumb(query))
@@ -3850,13 +3849,8 @@ class ExpandedLauncherView(QWidget):
             rows = []
             self.middle.label.setToolTip(str(exc))
         rows = filter_sort_folder_rows(
-            rows, self.middle_search.text(), self._middle_sort_mode)
-        if self._middle_sort_mode.startswith('type'):
-            # Sort by the SAME Windows-registered type names that are displayed,
-            # not merely the suffix fallback used in the headless core module.
-            rows.sort(key=lambda row: self.middle.file_type_label(row).casefold(),
-                      reverse=self._middle_sort_mode == 'type_desc')
-            rows.sort(key=lambda row: row.get('item_kind') not in ('category', 'directory'))
+            rows, self.middle_search.text(), self._middle_sort_mode,
+            type_label=self.middle.file_type_label)
         tree = self.middle.tree
         # Sorting/filtering re-creates Qt items. Preserve all still-visible
         # selected paths (not just the current item), including Ctrl+click.
@@ -4212,7 +4206,7 @@ class ExpandedLauncherView(QWidget):
             self._middle_sort_directory = folder
             self._middle_sort_mode = load_directory_sort(
                 self.launcher.settings, folder, SORT_LABELS)
-            self._update_middle_header_sort()
+        self._update_middle_header_sort()
         if folder != self._middle_query_directory:
             self._middle_query_directory = folder
             previous = self.middle_search.blockSignals(True)

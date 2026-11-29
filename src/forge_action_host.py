@@ -56,9 +56,7 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
         preview = _run_qt_background(lambda: git_commit_preview(selected))
         if trace:
             trace('host.git.preview.end', count=len(preview['changes']))
-        changes = '\n'.join(preview['changes'][:30])
-        if len(preview['changes']) > 30:
-            changes += f'\n...ほか {len(preview["changes"])-30} 件'
+        changes = '\n'.join(preview['changes'])
         details += (f'\n\nリポジトリ: {preview["repository"]}\nコミットメッセージ: {message}\n'
                     f'変更候補: {len(preview["changes"])} 件\n{changes}\n'
                     + ('未追跡ファイルも対象です。' if preview['include_untracked'] else '未追跡ファイルは追加しません。')
@@ -66,7 +64,8 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
     if trace:
         trace('host.confirm.start')
     if confirm('Forge — 実行確認', '指定されたスクリプトを実行しますか？',
-               informative=details, owner=owner, warning=True) != QMessageBox.StandardButton.Yes:
+               informative=details, owner=owner, warning=True,
+               yes_text='Git Commit' if script == sample else '実行', no_text='キャンセル') != QMessageBox.StandardButton.Yes:
         if trace:
             trace('host.confirm.cancelled')
         return {'success': False, 'message': '実行をキャンセルしました'}

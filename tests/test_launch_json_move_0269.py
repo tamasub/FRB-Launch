@@ -72,12 +72,13 @@ def test_virtual_list_header_click_sort_shared_but_physical_preserved():
     # Global search must remain isolated; physical path still enters
     # sort_mode_for_header and set_middle_sort.
     assert isinstance(header.body[0],ast.If)
-    assert isinstance(header.body[0].body[0],ast.Return)
+    assert isinstance(header.body[0].body[-1],ast.Return)
     segment = ast.get_source_segment(source,header)
     assert 'sort_mode_for_header' in segment and 'self.set_middle_sort(mode)' in segment
     assert 'rows.sort(key=lambda r: source_order' in source
     assert 'self.launcher.toggle_launch_sort(scope(self._virtual_directory_node), logical_column)' in segment
-    assert 'header.setSortIndicatorShown(bool(mode))' in source
+    assert 'visible=bool(mode)' in source and 'set_list_sort(header, column,' in source
+    assert 'self.launcher.sort_search_column(logical_column)' in segment
 
 
 def test_launch_disables_move_during_search_and_keeps_file_copy():
