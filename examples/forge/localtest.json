@@ -1,0 +1,73 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forge — Git Commit",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "Git Commit",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "タイトル",
+                "type": "text",
+                "readOnly": true,
+                "lockable": true
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor",
+                "readOnly": true,
+                "lockable": true
+              },
+              {
+                "field": "zip_path",
+                "caption": "差分ZIP",
+                "type": "file-select",
+                "initial_directory": "%Downloads%",
+                "filter": "*.zip"
+              },
+              {
+                "field": "repository_id",
+                "caption": "コミット先（必ず選択）",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "",
+                    "label": "Launchから開いてください"
+                  }
+                ],
+                "options_source": "git_repositories"
+              },
+              {
+                "field": "commit_message",
+                "caption": "コミットメッセージ（空欄ならZIPファイル名）",
+                "type": "text"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "commit",
+        "caption": "Git Commit",
+        "script": "./git_commit.py"
+      }
+    ]
+  },
+  "title": "local test",
+  "body": "### Gitコミット\n\n```frb-table\n{\n  \"version\": 1,\n  \"rows\": [\n    [\n      \"ddddddddddddddddd\",\n      \"b\"\n    ],\n    [\n      \"ff\",\n      \"kkk\"\n    ],\n    [\n      \"bb\",\n      \"bbb\"\n    ]\n  ],\n  \"align\": [\n    \"left\",\n    \"left\"\n  ],\n  \"styles\": {\n    \"table\": {},\n    \"rows\": [\n      {},\n      {},\n      {}\n    ],\n    \"cells\": [\n      [\n        {},\n        {}\n      ],\n      [\n        {},\n        {\n          \"background\": \"#c5e5cf\"\n        }\n      ],\n      [\n        {},\n        {}\n      ]\n    ]\n  }\n}\n```\n\n<box>\n## 見出しdddpppeee\n\n\nここに文章を書く。dddqqqqqeeee\n</box>\n\n<row>\n<box>\n**左側eeee**\n</box>\n<box>\n**右側**\n</box>\n</row>\n\n\n<column>\n<box>\n**上段**\n</box>\n<box>\n**下段**\n</box>\n</column>\n\n```mermaid\nflowchart TD\nA[開始] --> B[完了]\n```\n\n```text\n\n```\n\n",
+  "zip_path": "%USERPROFILE%\\Downloads\\FRB_Apps_diff_20261129_forger_title_body_font.zip",
+  "repository_id": "launch",
+  "commit_message": ""
+}

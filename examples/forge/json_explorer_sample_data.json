@@ -1,0 +1,30 @@
+{
+  "title": "Studio改修管理",
+  "owner": "FRB",
+  "work_items": [
+    {
+      "id": "001",
+      "title": "Markdown Editor改修",
+      "status": "完了",
+      "score": 12,
+      "decision_log": [
+        {
+          "decision": "共通部品として実装する",
+          "approved": true
+        }
+      ]
+    },
+    {
+      "id": "002",
+      "title": "JSON探索機能",
+      "status": "検討中",
+      "score": 3,
+      "decision_log": [
+        {
+          "decision": "JSONを階層探索する",
+          "approved": false
+        }
+      ]
+    }
+  ]
+}

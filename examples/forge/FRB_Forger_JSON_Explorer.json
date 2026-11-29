@@ -1,0 +1,35 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger — JSON Explorer",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "JSON探索",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "タイトル",
+                "type": "text"
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "title": "FRB Forger — JSON探索サンプル",
+  "body": "---\ntitle: FRB JSON Explorer\ndatasource: json_explorer_sample_data.json\n---\n\n# JSON探索実験\n\n1. 下の空行で `/` → データソースを探索。\n2. 同じフォルダーの json_explorer_sample_data.json を選択。\n3. work_items → Ctrl+F（超わがままサーチ）。\n4. status=完了 で検索。行と列を選んで表として挿入。\n5. または結果行の → から decision_log へ潜り、Ctrl+F で再検索。\n\n## 探索結果\n\n"
+}
