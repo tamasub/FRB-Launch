@@ -13,6 +13,10 @@ def validate_sections(sections):
         keys = {'type', 'caption', 'items' if kind == 'list' else 'value'}
         if kind == 'field':
             keys.add('emphasis')
+        if kind == 'list':
+            keys.add('tone')
+            if section.get('tone', 'normal') not in ('normal', 'warning'):
+                raise ValueError('tone は normal または warning です')
         if set(section) - keys:
             raise ValueError('未知の section 項目があります')
         if kind in ('field', 'list', 'details') and not isinstance(section.get('caption'), str):

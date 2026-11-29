@@ -9287,7 +9287,7 @@ class Launcher(QWidget):
                 sections.append(dict(type='list', caption='ルート別状態', items=[
                     f"{row['root_path']}: {row['count']}件 / 最終チェック {row['checked_at']}" for row in detail]))
             if status.get('warnings'):
-                sections.append(dict(type='list', caption='警告（前回チェック時）', items=status['warnings']))
+                sections.append(dict(type='list', caption='警告（前回チェック時）', items=status['warnings'], tone='warning'))
         if mode == 'off':
             sections.append(dict(type='warning', value='旧DBが残っていても検索には使用されません。'))
         self.show_launch_notice(QMessageBox.Icon.Information, 'ファイル索引の状態', '', sections=sections)

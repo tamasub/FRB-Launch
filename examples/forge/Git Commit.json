@@ -67,7 +67,7 @@
   },
   "title": "Git Commit",
   "body": "### Gitコミット\n\n1. ダウンロードした差分ZIPを選択する。\n2. コミット先を明示的に選ぶ。\n3. 必要ならメッセージを編集する（空欄ならZIP名）。\n4. Git Commitを押し、対象・変更候補を確認して実行する。\n\n**ZIPはコミットメッセージの元です。展開・Pushは行いません。**\n未追跡ファイルの扱いは既存LaunchのGit設定に従います。\n\n",
-  "zip_path": "C:\\Users\\tsub-\\Downloads\\FRB_Apps_diff_20261129_forge_git_sample_v0_1.zip",
+  "zip_path": "%USERPROFILE%\\Downloads\\FRB_Apps_diff_20261129_forger_popup_dialog_style.zip",
   "repository_id": "launch",
   "commit_message": ""
 }

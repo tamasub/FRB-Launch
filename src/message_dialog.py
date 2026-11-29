@@ -102,64 +102,113 @@ class BoundedMessageDialog(QDialog):
         self.move(area.center().x() - width // 2, area.center().y() - self.height() // 2)
 
     def _structured_body(self, layout, message, sections, width, height):
-        # Fixed action row; individual lists scroll independently. The outer
-        # scroll area is only a safety net for small screens/expanded details.
+        # Structured surfaces have their own scoped visual roles. Do not let
+        # Launch's generic QWidget / QLabel rules paint every surface green.
+        from launch_appearance import theme_palette
+        owner = self.parentWidget()
+        theme = None
+        while owner is not None:
+            theme = getattr(owner, 'color_theme', None)
+            if theme:
+                break
+            owner = owner.parentWidget()
+        if not theme:
+            theme = 'dark' if self.palette().window().color().lightness() < 128 else 'light'
+        colors = theme_palette(theme)
+        light = colors['family'] == 'light'
+        white = '#ffffff' if light else colors['panel']
+        warning_bg = '#fff8e8' if light else '#42382b'
+        warning_fg = '#78521c' if light else '#f4d39a'
+        warning_border = '#dfc38d' if light else '#876b43'
+        self.setObjectName('structuredMessageDialog')
+        self.setStyleSheet(
+            f'QDialog#structuredMessageDialog {{ background:{colors["window"]}; }}'
+            f'QWidget#structuredMessageContent, QScrollArea#structuredMessageOverflow '
+            f'{{ background:{colors["window"]}; border:0; }}'
+            f'QFrame#structuredMessageCard {{ background:{white}; border:1px solid {colors["panel_border"]}; border-radius:7px; }}'
+            f'QFrame#structuredMessageWarning {{ background:{warning_bg}; border:1px solid {warning_border}; border-radius:7px; }}'
+            f'QLabel[structuredDialogText="true"] {{ background:transparent; border:0; color:{colors["text"]}; font-size:13px; }}'
+            f'QLabel[structuredDialogRole="caption"] {{ color:{colors["muted_text"]}; font-size:11px; }}'
+            'QLabel[structuredDialogRole="value"] { font-size:13px; font-weight:500; }'
+            'QLabel[structuredDialogRole="emphasis"] { font-size:13px; font-weight:700; }'
+            'QLabel[structuredDialogRole="heading"] { font-size:13px; font-weight:600; }'
+            f'QLabel[structuredDialogRole="warning"] {{ color:{warning_fg}; font-size:13px; font-weight:600; }}'
+            f'QTextEdit#structuredMessageList {{ background:{white}; color:{colors["text"]}; border:1px solid {colors["panel_border"]}; border-radius:5px; padding:5px; font-size:13px; }}'
+            f'QTextEdit#structuredMessageList[warning="true"] {{ background:{warning_bg}; color:{warning_fg}; border-color:{warning_border}; }}'
+            f'QToolButton#structuredMessageDetails {{ background:transparent; color:{colors["text"]}; border:0; padding:4px; font-size:12px; }}'
+        )
         self._content = QWidget(self)
+        self._content.setObjectName('structuredMessageContent')
         content = QVBoxLayout(self._content)
         content.setContentsMargins(0, 0, 5, 0)
-        content.setSpacing(8)
-        def label(value, *, bold=False, caption=False):
+        content.setSpacing(10)
+        def label(value, role='text'):
             widget = QLabel(str(value), self._content)
             widget.setTextFormat(Qt.TextFormat.PlainText)
             widget.setWordWrap(True)
             widget.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             widget.setProperty('structuredDialogText', True)
-            font = widget.font()
-            font.setBold(bold)
-            if caption:
-                font.setPointSizeF(max(8, font.pointSizeF() - 1) if font.pointSizeF() > 0 else 9)
-            widget.setFont(font)
+            widget.setProperty('structuredDialogRole', role)
             return widget
+        def card(warning=False):
+            frame = QFrame(self._content)
+            frame.setObjectName('structuredMessageWarning' if warning else 'structuredMessageCard')
+            inner = QVBoxLayout(frame)
+            inner.setContentsMargins(12, 9, 12, 9)
+            inner.setSpacing(4)
+            content.addWidget(frame)
+            return inner
         if message:
-            content.addWidget(label(message, bold=True))
-            line = QFrame(self._content)
-            line.setFrameShape(QFrame.Shape.HLine)
-            content.addWidget(line)
+            content.addWidget(label(message, 'heading'))
+        fields = None
         for section in sections:
             kind, caption = section['type'], section.get('caption', '')
+            if kind != 'field':
+                fields = None
             if kind == 'field':
-                content.addWidget(label(caption, caption=True))
-                content.addWidget(label(section['value'], bold=section.get('emphasis', False)))
+                if fields is None:
+                    fields = card()
+                else:
+                    fields.addSpacing(3)
+                fields.addWidget(label(caption, 'caption'))
+                fields.addWidget(label(section['value'], 'emphasis' if section.get('emphasis') else 'value'))
             elif kind == 'list':
                 items = section['items']
-                content.addWidget(label(f'{caption}：{len(items)}件', bold=True))
+                warning = section.get('tone') == 'warning'
+                content.addWidget(label(f'{caption}：{len(items)}件', 'warning' if warning else 'heading'))
                 view = QTextEdit(self._content)
                 view.setObjectName('structuredMessageList')
+                view.setProperty('warning', warning)
+                view.viewport().setStyleSheet(f'background-color:{warning_bg if warning else white};')
                 view.setReadOnly(True)
                 view.setPlainText('\n'.join(items) if items else '（なし）')
                 view.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
                 view.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
                 view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
                 row_height = view.fontMetrics().lineSpacing() + 2
-                view.setFixedHeight(min(150, max(44, row_height * min(max(len(items), 1), 5) + 14)))
+                view.setFixedHeight(min(145, max(48, row_height * min(max(len(items), 1), 5) + 18)))
                 content.addWidget(view)
             elif kind == 'details':
                 toggle = QToolButton(self._content)
+                toggle.setObjectName('structuredMessageDetails')
                 toggle.setText(caption)
                 toggle.setCheckable(True)
                 toggle.setArrowType(Qt.ArrowType.RightArrow)
                 toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 toggle.setAutoRaise(True)
-                details = label(section['value'])
-                details.hide()
                 content.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
-                content.addWidget(details)
+                details_layout = card()
+                details_layout.addWidget(label(section['value']))
+                details = details_layout.parentWidget()
+                details.hide()
                 def reveal(checked, button=toggle, widget=details):
                     widget.setVisible(checked)
                     button.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
                 toggle.toggled.connect(reveal)
             else:
-                content.addWidget(label(('⚠ ' if kind == 'warning' else '') + section['value'], bold=kind == 'warning'))
+                warning = kind == 'warning'
+                inner = card(warning)
+                inner.addWidget(label(('⚠ ' if warning else '') + section['value'], 'warning' if warning else 'text'))
         content.addStretch(1)
         self.body = QScrollArea(self)
         self.body.setObjectName('structuredMessageOverflow')
