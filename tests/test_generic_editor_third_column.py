@@ -39,6 +39,7 @@ def test_new_dock_uses_existing_editor_without_new_server_and_reselect_preserves
     open_doc = fn('studio_preview_panel.py','open_generic_document', Qt=NS(WindowType=NS(Widget=1)))
     assert open_doc(panel, widget)
     assert panel._generic_widget is widget
+    panel.title_label.setText.assert_called_with('FRB Forger — 文書.json')
     widget.setParent.assert_called_once_with(panel.content_stack, 1)
     panel.content_stack.addWidget.assert_called_once_with(widget)
     assert open_doc(panel, widget)

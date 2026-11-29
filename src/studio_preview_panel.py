@@ -2577,7 +2577,7 @@ class StudioPreviewPanel(QFrame):
                 widget._frb_dock_destroy_hook = True
         self.content_stack.setCurrentWidget(widget)
         widget.show()
-        self.title_label.setText('FRB Forge — ' + widget._document_path.name)
+        self.title_label.setText('FRB Forger — ' + widget._document_path.name)
         self.title_label.setToolTip(str(widget._document_path))
         self._sync_popout_button()
         widget.view.setFocus()
