@@ -1,5 +1,6 @@
 # FRB Forge サンプル #1 — Git Commit (Draft 0.1)
 
+
 既存のLaunch右クリック「Gitコミット」は削除・変更しない。Forgeで業務画面を組み立てる最初の開発環境向けサンプル。Launchを再ビルド・完全終了・再起動し、Files Exp/Listで `FRB_Launch/examples/forge/Git Commit.json` を開く。Studio NativeShellの再ビルド不要。Windows側の `py.exe -3` と Git が必要。ソースツリーの既存Git実装を利用するため、現時点では配布専用環境のサンプルとしては保証しない。
 
 1. 初期ロックされたタイトル/本文を確認。ロック解除で編集できる。標準保存・Ctrl+Sが利用可能。
