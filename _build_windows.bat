@@ -18,6 +18,8 @@ rem Shared dialog and context menu contracts are mandatory before touching the r
 if errorlevel 1 goto fail
 .venv\Scripts\python.exe scripts\check_context_menu_contract.py
 if errorlevel 1 goto fail
+.venv\Scripts\python.exe scripts\check_common_responsibilities.py
+if errorlevel 1 goto fail
 rem Validate only the shipped template. Do NOT migrate/write user config during an EXE build.
 .venv\Scripts\python.exe src\prepare_launch_home.py --build
 if errorlevel 1 goto fail

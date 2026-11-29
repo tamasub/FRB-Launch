@@ -3,6 +3,7 @@ import os
 import subprocess
 import ntpath
 from pathlib import Path
+from log_manager import open_raw_append
 
 
 
@@ -57,6 +58,22 @@ def run_internal_process(command, *, runner=None, **options):
     return (runner or subprocess.run)(command, **options)
 
 
+def stream_internal_process(command, *, on_line, **options):
+    """Merged byte stream with the same hidden-console policy as run()."""
+    options.update(_console_options(), stdin=subprocess.DEVNULL,
+                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with subprocess.Popen(command, **options) as child:
+        try:
+            # Bound individual reads even if a child never emits a newline.
+            for line in iter(lambda: child.stdout.readline(65537), b''):
+                on_line(line)
+            return subprocess.CompletedProcess(command, child.wait())
+        except BaseException:
+            child.kill()
+            child.wait()
+            raise
+
+
 def start_process(program, arguments, cwd, show_console=False, log_path=None):
     options = {'cwd': cwd, **_console_options(show_console)}
     if not show_console:
@@ -64,7 +81,7 @@ def start_process(program, arguments, cwd, show_console=False, log_path=None):
     if log_path is not None:
         # Capture errors emitted before the PowerShell script's own catch block,
         # e.g. execution-policy restrictions, parse errors, and startup failures.
-        stream = open(log_path, 'ab')
+        stream = open_raw_append(log_path)
         try:
             options.update(stdout=stream, stderr=subprocess.STDOUT)
             return subprocess.Popen([program, *arguments], **options)

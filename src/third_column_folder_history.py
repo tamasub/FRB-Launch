@@ -19,7 +19,7 @@ class ThirdColumnFolderHistory:
 
     def remember(self, owner, file_path):
         """Record a *successfully requested* physical editor file, newest first."""
-        if owner not in ('studio', 'vscode', 'sakura', 'obsidian'):
+        if owner not in ('studio', 'vscode', 'sakura', 'obsidian', 'generic_editor'):
             return False
         if not file_path or not isinstance(file_path, (str, os.PathLike)):
             return False

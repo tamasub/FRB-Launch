@@ -9,6 +9,7 @@ import ctypes
 from ctypes import wintypes
 from datetime import datetime
 import json
+from log_manager import append_json
 import os
 from pathlib import Path
 import time
@@ -30,14 +31,10 @@ def trace_path():
 def _write(event, **fields):
     try:
         path = trace_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists() and path.stat().st_size >= MAX_BYTES:
-            path.replace(path.with_name(TRACE_NAME + '.old'))
         data = {'time': datetime.now().astimezone().isoformat(timespec='milliseconds'),
                 'event': event, 'launch_pid': os.getpid()}
         data.update(fields)
-        with path.open('a', encoding='utf-8') as fp:
-            fp.write(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n')
+        append_json(path, data, max_bytes=MAX_BYTES, compact=True)
     except Exception:
         pass  # Diagnostics must never interrupt editing or navigation.
 

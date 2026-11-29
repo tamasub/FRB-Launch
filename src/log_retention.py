@@ -7,7 +7,7 @@ minimum age; audio configuration backups use a strict latest-N limit.
 """
 import json
 import re
-import time
+from log_manager import prune_matching
 from pathlib import Path
 
 DEFAULTS = {
@@ -15,6 +15,7 @@ DEFAULTS = {
     'process_logs_keep_each': 5,
     'process_logs_min_age_minutes': 10,
     'audio_config_backups_keep': 5,
+    'script_run_retention_days': 30,
 }
 
 _PATTERNS = {
@@ -58,30 +59,24 @@ def cleanup(folder, options_path=None, *, now=None):
     deleted = {name: 0 for name in _PATTERNS}
     if not options['enabled'] or not folder.is_dir():
         return deleted
-    now = time.time() if now is None else now
     policies = {
         'wifi_process': (options['process_logs_keep_each'], options['process_logs_min_age_minutes'] * 60),
         'audio_process': (options['process_logs_keep_each'], options['process_logs_min_age_minutes'] * 60),
         'audio_config': (options['audio_config_backups_keep'], None),
     }
     for name, pattern in _PATTERNS.items():
-        candidates = []
-        for path in folder.iterdir():
-            if not pattern.fullmatch(path.name) or path.is_symlink() or not path.is_file():
-                continue
-            try:
-                candidates.append((path.stat().st_mtime, path))
-            except OSError:
-                continue
-        candidates.sort(key=lambda entry: (entry[0], entry[1].name), reverse=True)
         keep, min_age = policies[name]
-        for mtime, path in candidates[keep:]:
-            if min_age is not None and now - mtime < min_age:
-                continue
-            try:
-                path.unlink()
-                deleted[name] += 1
-            except OSError:
-                # e.g. Windows antivirus or a transcript that is still open.
-                continue
+        deleted[name] = prune_matching(folder, pattern, keep=keep,
+                                       min_age=min_age, now=now)
     return deleted
+
+
+def script_run_retention_days(options_path):
+    """Invalid policy must not cause unintended deletion or stop business work."""
+    import warnings
+    try:
+        options = load_options(options_path)
+        return options['script_run_retention_days'] if options['enabled'] else None
+    except (OSError, ValueError) as exc:
+        warnings.warn(f'Log retention policy invalid: {exc}', RuntimeWarning)
+        return None

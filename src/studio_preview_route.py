@@ -4,7 +4,7 @@ Only the physical file path (not an authored Launch command) is eligible.
 Enter and regular Launch actions continue through their existing routes.
 """
 from pathlib import Path
-from file_index import studio_managed_json
+from file_index import studio_managed_json, generic_editor_json
 
 
 def studio_preview_target(row, studio_root):
@@ -21,6 +21,8 @@ def studio_preview_target(row, studio_root):
         if not path.is_file() or not exe.is_file():
             return None
         suffix = path.suffix.casefold()
+        if suffix == '.json' and generic_editor_json(path, root):
+            return None
         if suffix != '.md' and not (suffix == '.json' and studio_managed_json(path, root)):
             return None
         return str(path), str(exe), str(root)

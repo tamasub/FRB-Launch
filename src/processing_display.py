@@ -4,10 +4,30 @@ The operation chooses a display mode; the owner implements its presentation.
 Persistent index state and external/Commander windows are not managed here.
 """
 from contextlib import contextmanager
+from threading import Lock
+from time import monotonic
 
 CURSOR = 'CURSOR'
 MESSAGE = 'MESSAGE'
 PROGRESS = 'PROGRESS'
+# Short jobs still receive an observable processing notification. The worker
+# is never delayed; only the modeless presentation has a minimum lifetime.
+MODELESS_MIN_VISIBLE_MS = 500
+
+
+def _finish_modeless_visibility(shown_at):
+    from PySide6.QtCore import QEventLoop, QTimer
+    remaining = MODELESS_MIN_VISIBLE_MS - int((monotonic() - shown_at) * 1000)
+    if remaining > 0:
+        loop = QEventLoop()
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        timer.start(remaining)
+        try:
+            loop.exec()  # Continue accepting unrelated Launch input.
+        finally:
+            timer.stop()
 
 
 def _run_qt_background(callback):
@@ -83,7 +103,7 @@ class ProcessingDisplay:
             self._sync_cursor()
 
     @contextmanager
-    def display(self, mode=CURSOR, *, verb='', total=1, parent=None):
+    def display(self, mode=CURSOR, *, verb='', total=1, parent=None, on_dialog=None):
         if mode not in (CURSOR, MESSAGE, PROGRESS):
             raise ValueError('Unsupported processing display mode: ' + str(mode))
         self.depth += 1
@@ -95,6 +115,8 @@ class ProcessingDisplay:
                     raise RuntimeError('Processing display dialog is not configured')
                 dialog = self.dialog_factory(parent, verb, total, mode=mode)
                 dialog.show()
+                if on_dialog is not None:
+                    on_dialog(dialog)
                 if mode == PROGRESS:
                     dialog.advance(0, total)
             # Paint the closed menu/cursor/dialog before entering synchronous
@@ -129,6 +151,76 @@ class ProcessingDisplay:
         with self.display(mode, **kwargs):
             return _run_qt_background(callback)
 
+    def run_reported(self, callback, *, verb='処理', parent=None, source='FRB Launch', modeless=False, trace=None):
+        """Run callback(report) on a worker; render the latest event on Qt thread."""
+        from PySide6.QtCore import QTimer
+        latest = None
+        lock = Lock()
+        def report(event):
+            nonlocal latest
+            with lock:
+                latest = event.copy()
+        dialogs = []
+        def drain():
+            nonlocal latest
+            with lock:
+                event, latest = latest, None
+            if event is not None:
+                dialogs[0].report(event)
+                if trace:
+                    trace('progress.report', mode=event['type'])
+        def ready(dialog):
+            dialogs.append(dialog)
+            dialog.setWindowTitle(source + ' — 処理中')
+        timer = QTimer()
+        timer.setInterval(50)
+        timer.timeout.connect(drain)
+        if modeless:
+            # No global wait cursor or input exclusion for independent jobs.
+            if trace:
+                trace('progress.create')
+            dialog = self.dialog_factory(parent, verb, 1, mode=MESSAGE)
+            if trace:
+                dialog._diagnostic_trace = trace
+            shown_at = None
+            try:
+                dialog.configure_modeless()
+                if trace:
+                    trace('progress.configured')
+                ready(dialog)
+                dialog.show()
+                dialog.raise_()  # WA_ShowWithoutActivating; never activateWindow.
+                self.application.processEvents(self.exclude_input)
+                shown_at = monotonic()
+                if trace:
+                    rect = dialog.geometry()
+                    trace('progress.show.returned', visible=dialog.isVisible(),
+                          geometry=[rect.x(), rect.y(), rect.width(), rect.height()])
+                timer.start()
+                if trace:
+                    trace('progress.worker.start')
+                return _run_qt_background(lambda: callback(report))
+            finally:
+                timer.stop()
+                if trace:
+                    trace('progress.worker.end')
+                try:
+                    drain()
+                    if shown_at is not None:
+                        _finish_modeless_visibility(shown_at)
+                finally:
+                    dialog.close()
+                    if trace:
+                        trace('progress.closed')
+                    dialog.deleteLater()
+        with self.display(MESSAGE, verb=verb, parent=parent, on_dialog=ready):
+            timer.start()
+            try:
+                return _run_qt_background(lambda: callback(report))
+            finally:
+                timer.stop()
+                drain()
+
 
 _shared = None
 
@@ -143,4 +235,7 @@ def processing_display(dialog_factory=None):
             QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
     if dialog_factory is not None:
         _shared.dialog_factory = dialog_factory
+    elif _shared.dialog_factory is None:
+        from processing_dialog import FilesOperationProgress
+        _shared.dialog_factory = FilesOperationProgress
     return _shared

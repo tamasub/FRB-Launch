@@ -73,7 +73,7 @@ class CompletionBalloon(QWidget):
                             f'QPushButton:hover {{background:{border};}}')
         layout.addWidget(frame)
         body = QVBoxLayout(frame); body.setContentsMargins(14, 10, 14, 12)
-        top = QHBoxLayout(); title = _label('FRB Launch', frame)
+        top = QHBoxLayout(); title = _label(result.source, frame)
         title.setStyleSheet(f'color:{muted};'); top.addWidget(title); top.addStretch()
         self.pending = _label('', frame); top.addWidget(self.pending); self.set_pending(queued)
         close = QPushButton('×', frame); close.setFixedWidth(29); close.clicked.connect(self.close); top.addWidget(close)
@@ -84,6 +84,10 @@ class CompletionBalloon(QWidget):
         headline.setStyleSheet('font-size:16px;font-weight:600;'); status.addWidget(headline, 1)
         body.addLayout(status)
         name = _label(result.path.name, frame); name.setToolTip(str(result.path)); body.addWidget(name)
+        if result.message or result.error:
+            body.addWidget(_label((result.message or result.error)[:2000], frame))
+        if result.detail:
+            body.addWidget(_label(result.detail[:2000], frame))
         code = '起動失敗' if result.returncode is None else str(result.returncode)
         meta = _label(f'実行時間：{result.elapsed:.1f}秒　終了コード：{code}', frame)
         meta.setStyleSheet(f'color:{muted};'); body.addWidget(meta)
@@ -110,15 +114,14 @@ class CompletionBalloon(QWidget):
         self._dismissed()
 
 
-class ScriptCompletionController(QObject):
+class CompletionPresenter(QObject):
     """App-owned dispatcher: worker threads never access Qt widgets.
 
     Results queue instead of overlapping. Every result stays until closed.
     Log windows are independent of Launch.
     """
-    def __init__(self, app, log_dir, is_dark):
+    def __init__(self, app, is_dark):
         super().__init__(app)
-        self.log_dir = log_dir
         self.is_dark = is_dark
         self.results = Queue()
         self.pending = deque()
@@ -127,11 +130,9 @@ class ScriptCompletionController(QObject):
         self.timer = QTimer(self); self.timer.setInterval(100)
         self.timer.timeout.connect(self._poll); self.timer.start()
 
-    def submit(self, path):
-        results, directory = self.results, self.log_dir
-        def work():
-            results.put(execute_script(path, directory))
-        threading.Thread(target=work, daemon=True, name='FRB-script-execution').start()
+    def notify(self, result):
+        """Thread-safe entry for an already executed operation."""
+        self.results.put(result)
 
     def _poll(self):
         while True:
@@ -146,6 +147,9 @@ class ScriptCompletionController(QObject):
             self.balloon = CompletionBalloon(result, self.is_dark(), self._open_log,
                                              self._dismissed, len(self.pending))
             self.balloon.show()
+            trace = getattr(self, '_forge_trace', None)
+            if trace and result.source == 'FRB Forge':
+                trace('completion.shown', visible=self.balloon.isVisible())
 
     def _dismissed(self):
         self.balloon = None
@@ -153,7 +157,7 @@ class ScriptCompletionController(QObject):
     def _open_log(self, result):
         window = QWidget(None, Qt.WindowType.Window)
         window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        window.setWindowTitle('FRB Launch — 実行ログ')
+        window.setWindowTitle(result.source + ' — 実行ログ')
         window.resize(760, 480)
         layout = QVBoxLayout(window)
         code = '起動失敗' if result.returncode is None else str(result.returncode)
@@ -175,3 +179,67 @@ class ScriptCompletionController(QObject):
         self.log_windows.add(window)
         window.destroyed.connect(lambda *_: self.log_windows.discard(window))
         window.show(); window.raise_(); window.activateWindow()
+
+
+class ScriptCompletionController(CompletionPresenter):
+    """Compatibility adapter for Launch's opt-in background command."""
+    def __init__(self, app, log_dir, is_dark, *, retention_options=None):
+        super().__init__(app, is_dark)
+        self.log_dir = log_dir
+        self._action_running = False
+        self.retention_options = retention_options
+        from log_manager import runtime_trace
+        from pathlib import Path
+        self._forge_trace = runtime_trace(Path(log_dir).parent / 'forge.log')
+
+    def _retention_days(self):
+        from log_retention import script_run_retention_days
+        return 30 if self.retention_options is None else script_run_retention_days(self.retention_options)
+
+    def submit(self, path):
+        directory, days = self.log_dir, self._retention_days()
+        def work():
+            self.notify(execute_script(path, directory, retention_days=days))
+        threading.Thread(target=work, daemon=True, name='FRB-script-execution').start()
+
+    def run_action(self, path, input_path, result_path, *, parent=None, source='FRB Forge', show_progress=True, show_completion=True):
+        """Trusted host entry: shared progress + result + persistent balloon.
+
+        Authorization and snapshot creation are owned by the calling host.
+        Must be called on the GUI thread, never from untrusted document JS.
+        """
+        from processing_display import processing_display
+        from script_execution import execute_action
+        if self._action_running:
+            raise RuntimeError('処理実行中です')
+        self._action_running = True
+        trace = getattr(self, '_forge_trace', None) if source == 'FRB Forge' else None
+        if trace:
+            trace('execution.start', show_progress=show_progress, show_completion=show_completion)
+        try:
+            days = self._retention_days()
+            work = lambda report: execute_action(path, self.log_dir, input_path, result_path,
+                                                   progress=report, source=source, retention_days=days)
+            if show_progress:
+                result = processing_display().run_reported(work, verb='処理', parent=parent, source=source, modeless=True, **({'trace': trace} if trace else {}))
+            else:
+                from processing_display import _run_qt_background
+                result = _run_qt_background(lambda: work(None))
+            if trace:
+                trace('execution.result', success=result.success, returncode=result.returncode,
+                      elapsed=round(result.elapsed, 3), log_file=result.log_path.name if result.log_path else None)
+            if show_completion:
+                self.notify(result)
+                if trace:
+                    trace('completion.queued')
+            elif trace:
+                trace('completion.suppressed')
+            return result
+        except Exception as exc:
+            if trace:
+                trace('execution.error', error_type=type(exc).__name__)
+            raise
+        finally:
+            self._action_running = False
+            if trace:
+                trace('execution.end')

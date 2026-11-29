@@ -14,14 +14,21 @@ TEXT = SRC.read_text(encoding='utf-8')
 TREE = ast.parse(TEXT)
 
 
+def class_source(cls):
+    text = SRC.with_name('processing_dialog.py').read_text(encoding='utf-8') if cls == 'FilesOperationProgress' else TEXT
+    return text, ast.parse(text) if cls == 'FilesOperationProgress' else TREE
+
+
 def source(cls, method):
-    klass = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == cls)
+    text, tree = class_source(cls)
+    klass = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls)
     node = next(n for n in klass.body if isinstance(n, ast.FunctionDef) and n.name == method)
-    return ast.get_source_segment(TEXT, node)
+    return ast.get_source_segment(text, node)
 
 
 def extract(cls, name, env=None):
-    klass = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == cls)
+    _, tree = class_source(cls)
+    klass = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls)
     node = next(n for n in klass.body if isinstance(n, ast.FunctionDef) and n.name == name)
     namespace = dict(env or {})
     exec(compile(ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[])),

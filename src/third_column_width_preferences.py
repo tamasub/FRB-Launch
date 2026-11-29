@@ -5,7 +5,7 @@ handle drag may write these preferences; layout calculations are read-only.
 """
 
 # These are stable application identities, not window captions/document paths.
-OWNERS = frozenset({'browser', 'studio', 'obsidian', 'vscode', 'sakura', 'options'})
+OWNERS = frozenset({'browser', 'studio', 'obsidian', 'vscode', 'sakura', 'options', 'generic_editor'})
 
 
 def width_setting(owner):

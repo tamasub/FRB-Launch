@@ -77,6 +77,7 @@ class StudioPreviewPanel(QFrame):
         # for a later reselect of the same file (including uncommitted edits).
         self._parked = {}
         self._options_widget = None
+        self._generic_widget = None
         # External editor pop-outs are separate from Studio's NativeShell
         # sessions. They are never killed by Preview's × button.
         self._external_key = None
@@ -433,6 +434,8 @@ class StudioPreviewPanel(QFrame):
 
     def open_document(self, target):
         """One Launch-owned NativeShell process; switch its real save grant."""
+        if not self.release_generic_for_switch():
+            return False
         self.content_stack.setCurrentWidget(self.host)
         if self._process and self._process.poll() is None and self._target is not None:
             if self._external_key is not None:
@@ -1223,6 +1226,8 @@ class StudioPreviewPanel(QFrame):
         adopted. Repeated opens use the tagged main Markdown leaf. Failure
         never creates a fallback pop-out. Sakura behavior is independent.
         """
+        if not self.release_generic_for_switch():
+            return False
         self.content_stack.setCurrentWidget(self.host)
         if target.app == 'vscode':
             return self._open_vscode_guest(target)
@@ -1745,6 +1750,13 @@ class StudioPreviewPanel(QFrame):
 
     def _sync_popout_button(self):
         button = getattr(self, 'popout_button', None)
+        generic = getattr(self, '_generic_widget', None)
+        if generic is not None:
+            button.setVisible(True)
+            button.setEnabled(not generic._close_pending and not generic._close_approved)
+            button.setToolTip('文書を外に出す（編集状態を保持）')
+            self.close_button.setToolTip('文書を閉じる（未保存時は確認）')
+            return
         if button is not None:
             studio_session = (self._target is not None and self._process is not None
                               and self._process.poll() is None)
@@ -1792,6 +1804,8 @@ class StudioPreviewPanel(QFrame):
 
     def pop_out_selected(self):
         """Release the currently displayed guest without terminating it."""
+        if getattr(self, '_generic_widget', None) is not None:
+            return self.pop_out_generic_document()
         if (self._external_key is not None
                 and self._external_key[0] == 'vscode'):
             return self.pop_out_vscode()
@@ -2539,6 +2553,97 @@ class StudioPreviewPanel(QFrame):
         self.title_label.setText('FRB Studio — ' + name)
         self.title_label.setToolTip(target[0])
 
+    def open_generic_document(self, widget):
+        """Seat the ONE existing Qt editor, without native HWND adoption."""
+        if self._target is not None and self._process is not None:
+            return False
+        if widget._close_pending or widget._close_approved:
+            return False
+        if getattr(self, '_generic_widget', None) is not widget:
+            if not self.release_generic_for_switch():
+                return False
+            if self._external_key is not None and not self.auto_release_external_for_switch():
+                return False
+            if widget.isWindow() and widget.isVisible():
+                widget._frb_desktop_geometry = widget.normalGeometry()
+            widget.hide()
+            widget.setParent(self.content_stack, Qt.WindowType.Widget)
+            widget.setMinimumSize(280, 250)
+            self.content_stack.addWidget(widget)
+            self._generic_widget = widget
+            # Re-docking the same widget must not accumulate callbacks.
+            if not getattr(widget, '_frb_dock_destroy_hook', False):
+                widget.destroyed.connect(lambda *_: self._generic_destroyed(widget))
+                widget._frb_dock_destroy_hook = True
+        self.content_stack.setCurrentWidget(widget)
+        widget.show()
+        self.title_label.setText('FRB Forge — ' + widget._document_path.name)
+        self.title_label.setToolTip(str(widget._document_path))
+        self._sync_popout_button()
+        widget.view.setFocus()
+        return True
+
+    def _generic_destroyed(self, widget):
+        if getattr(self, '_generic_widget', None) is widget:
+            self._generic_widget = None
+            self.content_stack.setCurrentWidget(self.host)
+            self._sync_popout_button()
+            self.popout_requested.emit()
+
+    def release_generic_for_switch(self):
+        # Preserve the WebEngine page, private Node server, dirty edits and
+        # revision. No close/reopen or implicit save when switching apps.
+        widget = getattr(self, '_generic_widget', None)
+        if widget is None:
+            return True
+        if widget._close_pending or widget._close_approved:
+            return False
+        # Capture coordinates before changing parents. Keep the last explicit
+        # desktop geometry on subsequent round trips, not Launch's geometry.
+        origin = widget.mapToGlobal(QPoint(0, 0))
+        size = widget.size()
+        screen = widget.screen().availableGeometry()
+        previous = widget._frb_desktop_geometry
+        widget.hide()
+        self.content_stack.removeWidget(widget)
+        widget.setParent(None, widget._desktop_flags)
+        widget.setMinimumSize(510, 405)
+        width = min(max(510, previous.width() if previous else size.width()), screen.width())
+        height = min(max(405, previous.height() if previous else size.height()), screen.height())
+        x = previous.x() if previous else origin.x()
+        y = previous.y() if previous else origin.y()
+        widget.resize(width, height)
+        widget.move(max(screen.left(), min(x, screen.right() - width + 1)),
+                    max(screen.top(), min(y, screen.bottom() - height + 1)))
+        # Automatic switching must not take focus away from the new guest.
+        widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        try:
+            widget.show()
+        finally:
+            widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        self._generic_widget = None
+        self.content_stack.setCurrentWidget(self.host)
+        self._sync_popout_button()
+        return True
+
+    def pop_out_generic_document(self):
+        widget = getattr(self, '_generic_widget', None)
+        if widget is None or not self.release_generic_for_switch():
+            return False
+        self.popout_requested.emit()
+        # Tool mode is always-on-top; leaving that window over the released
+        # editor would hide it. Match normal external-open behavior, while
+        # keeping the user's normal (keep-visible) Launch window unchanged.
+        launcher = getattr(self, 'launcher', None)
+        if launcher is not None and getattr(launcher, 'dismiss_on_outside_click', False):
+            launcher.dismiss()
+        # Explicit button click: hand keyboard focus to the released window
+        # only after Launch has restored its two-column layout.
+        widget.raise_()
+        widget.activateWindow()
+        widget.view.setFocus()
+        return True
+
     def open_options(self, launch_home, state_dir, studio_root):
         """Reuse the existing Qt WebEngine + Node save bridge as a child pane."""
         if self.sakura_attached() and not getattr(self._attached, 'is_ime_overlay', False):
@@ -2548,6 +2653,8 @@ class StudioPreviewPanel(QFrame):
             return False
         # Studio has an independent asynchronous RELEASE handshake in the view.
         if self._target is not None and self._process is not None:
+            return False
+        if not self.release_generic_for_switch():
             return False
         if self._options_widget is None:
             from option_settings_window import OptionSettingsWindow
@@ -2561,6 +2668,7 @@ class StudioPreviewPanel(QFrame):
             self.content_stack.addWidget(options)
             self._options_widget = options
         self.content_stack.setCurrentWidget(self._options_widget)
+        self._sync_popout_button()
         self.title_label.setText('FRB Launch — オプション設定')
         self.title_label.setToolTip('')
         return True
@@ -2799,6 +2907,8 @@ class StudioPreviewPanel(QFrame):
         self.set_maximized(getattr(self, '_third_column_maximized', False))
         if self._options_widget is not None:
             self._options_widget.set_theme(theme)
+        if getattr(self, '_generic_widget', None) is not None:
+            self._generic_widget.set_theme(theme)
         self.setStyleSheet(f'''
             QFrame#filesStudioPreviewPanel {{background:{c['panel']};border:0;}}
             QFrame#filesStudioPreviewHeader {{background:{c['panel_header']};border-bottom:1px solid {c['panel_border']};}}

@@ -6,11 +6,15 @@ implemented here.  A private loopback Node process handles Composition/Save.
 from __future__ import annotations
 import json
 import sys
+import os
+import shutil
+import time
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, Qt, QUrl
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths
+from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QDialogButtonBox
+from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QDialogButtonBox, QMessageBox
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from launch_option_runtime import find_node, find_studio_root
@@ -18,10 +22,38 @@ from third_column_host_options import ensure_app_embedding_user_options
 
 
 class OptionSettingsWindow(QDialog):
-    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light"):
+    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, redock_document=None, run_action=None, git_options=None):
         super().__init__(parent)
-        self.setWindowTitle('FRB Launch — オプション設定')
+        self._document_path = Path(document_path).resolve() if document_path else None
+        self._confirm_close = confirm_close
+        self._redock_document = redock_document
+        self._run_action = run_action
+        self._action_pending = False
+        self._action_polling = False
+        self._action_origin = None
+        self._action_poll_state = None
+        self._action_poll_started = None
+        self._action_poll_warned = False
+        self._action_claimed_sequence = None
+        self._forge_trace = None
+        if self._document_path:
+            from log_manager import runtime_trace
+            self._forge_trace = runtime_trace(Path(state_dir) / 'forge.log')
+            self._forge_trace('document.open', document=self._document_path.name,
+                              native_action=callable(run_action))
+        if self._document_path and not callable(confirm_close):
+            raise ValueError("文書編集にはLaunch共通確認処理が必要です。")
+        self._close_approved = False
+        self._close_pending = False
+        self.setWindowTitle(self._document_path.name + ' — FRB Forge' if self._document_path else 'FRB Launch — オプション設定')
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
+        if self._document_path:
+            # Explicit desktop chrome survives Widget -> Window reparenting.
+            self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowTitleHint |
+                                Qt.WindowType.WindowSystemMenuHint | Qt.WindowType.WindowMinMaxButtonsHint |
+                                Qt.WindowType.WindowCloseButtonHint)
+        self._desktop_flags = self.windowFlags()
+        self._frb_desktop_geometry = None
         self.setMinimumSize(510, 405)
         self.resize(660, 530)
         self._theme = 'dark' if str(theme).lower() == 'dark' else 'light' 
@@ -32,32 +64,179 @@ class OptionSettingsWindow(QDialog):
         self._node = find_node(launch_home, self._root)
         if self._node is None:
             raise RuntimeError('Node.js実行環境がありません。同梱runtime/node/node.exeを確認してください（開発版のみPATH利用可）。')
-        ensure_app_embedding_user_options(state_dir)
+        if self._document_path:
+            self.resize(1100, 820)
+        else:
+            ensure_app_embedding_user_options(state_dir)
         # A dedicated off-the-record browser profile prevents the short-lived
         # localhost token from being persisted in normal Launch browser history.
         self._profile=QWebEngineProfile(self)
         self.view=QWebEngineView(self)
         self._page=QWebEnginePage(self._profile, self.view)
         self.view.setPage(self._page)
+        if self._forge_trace:
+            self.view.loadFinished.connect(self._trace_web_loaded)
+        # Scoped to this editor, never a global Launch shortcut. Web keydown
+        # and Qt shortcut both invoke the same guarded save command.
+        self._save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
+        self._save_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._save_shortcut.setAutoRepeat(False)
+        self._save_shortcut.activated.connect(self.request_save)
         self.label=QLabel('Generic Editorを起動しています…')
         layout=QVBoxLayout(self)
         layout.setContentsMargins(2,2,2,2)
         layout.addWidget(self.view,1)
         self.label.setStyleSheet('font-size:10px;padding:0 3px;')
         self.label.setMaximumHeight(18)
-        layout.addWidget(self.label)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.addWidget(self.label, 1)
+        self.return_button = QToolButton(self)
+        self.return_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.return_button.setText('第3列へ戻す')
+        self.return_button.setToolTip('編集状態を保持したままLaunchの第3列へ戻す')
+        self.return_button.clicked.connect(self.request_redock)
+        self.return_button.hide()
+        footer.addWidget(self.return_button)
+        layout.addLayout(footer)
         self._process=QProcess(self)
         self._process.setProgram(str(self._node))
-        self._process.setArguments([
+        args = [
             str(self._root/'tools'/'option_settings'/'server.mjs'),
             '--studio-root', str(self._root),
             '--system-root', str(Path(launch_home)/'config'),
             '--user-root', str(Path(state_dir)/'UserConfig')
-        ])
+        ]
+        if self._document_path:
+            args += ['--document', str(self._document_path)]
+            downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+            args += ['--downloads', downloads or str(Path.home() / 'Downloads')]
+            if git_options is not None:
+                from context_menu_actions import read_git_commit_options
+                try:
+                    config = read_git_commit_options(git_options)
+                    choices = [{'value': '', 'label': '選択してください'}]
+                    if config.get('enabled') and config.get('version') == 2:
+                        choices.extend({'value': r['id'], 'label': f'{r["name"]} [{r["path"]}]'} for r in config['repositories'])
+                except (OSError, ValueError):
+                    choices = [{'value': '', 'label': 'Git設定を確認してください'}]
+                args += ['--git-repositories', json.dumps(choices, ensure_ascii=True)]
+            if callable(self._run_action):
+                self._action_timer = QTimer(self)
+                self._action_timer.setInterval(200)
+                self._action_timer.timeout.connect(self._poll_action)
+                self._action_timer.start()
+                if self._forge_trace:
+                    self._forge_trace('web.poll.timer.started', interval_ms=200)
+            db = Path(state_dir) / 'file_index.db'
+            python = shutil.which('python') if getattr(sys, 'frozen', False) else sys.executable
+            if db.is_file() and python:
+                args += ['--data-source-db', str(db)]
+                env = QProcessEnvironment.systemEnvironment()
+                env.insert('FRB_DATA_PYTHON', str(python))
+                self._process.setProcessEnvironment(env)
+        self._process.setArguments(args)
         self._process.readyReadStandardOutput.connect(self._on_output)
         self._process.readyReadStandardError.connect(self._on_error)
         self._process.errorOccurred.connect(lambda e: self.label.setText('起動エラー: '+self._process.errorString()))
         self._process.start()
+
+    def _trace_web_loaded(self, ok):
+        if self._forge_trace:
+            self._forge_trace('web.page.loaded', success=bool(ok))
+        # New navigation creates a new JavaScript editor and sequence counter.
+        self._action_claimed_sequence = None
+        self._action_poll_state = None
+
+    def _trace_poll_state(self, stage, **fields):
+        # State transitions only. Polling every 200ms must not flood logs.
+        key = (stage, tuple(sorted(fields.items())))
+        if key == getattr(self, '_action_poll_state', None):
+            return
+        self._action_poll_state = key
+        if self._forge_trace:
+            self._forge_trace('web.action.state', stage=stage, **fields)
+
+    def _poll_action(self):
+        if self._action_pending or self._close_pending or self._close_approved or not self._action_origin:
+            return
+        if self._action_polling:
+            started = self._action_poll_started
+            if started is not None and time.monotonic() - started >= 5 and not self._action_poll_warned:
+                self._action_poll_warned = True
+                self._trace_poll_state('callback.timeout')
+            return
+        if self.view.url().toString().split('?', 1)[0] != self._action_origin:
+            self._trace_poll_state('origin.wait')
+            return
+        self._action_polling = True
+        self._action_poll_started = time.monotonic()
+        self._action_poll_warned = False
+        try:
+            self.view.page().runJavaScript(
+                'window.frbTakeAction ? window.frbTakeAction() : JSON.stringify({stage:"bridge.missing",sequence:0,request:null})',
+                0, self._receive_action)
+        except Exception as exc:
+            self._action_polling = False
+            self._trace_poll_state('callback.error', error_type=type(exc).__name__)
+
+    def _receive_action(self, payload):
+        self._action_polling = False
+        if self._action_pending or self._close_pending or self._close_approved or self.view.url().toString().split('?', 1)[0] != self._action_origin:
+            return
+        try:
+            if not isinstance(payload, str) or not payload:
+                raise ValueError('Expected JSON string')
+            envelope = json.loads(payload)
+            if not isinstance(envelope, dict):
+                raise ValueError('Expected JSON object')
+            stage, sequence, request = envelope['stage'], envelope['sequence'], envelope['request']
+            if stage not in ('idle', 'button.clicked', 'api.request', 'api.accepted', 'api.failed', 'finished', 'failed', 'bridge.missing') or type(sequence) is not int or sequence < 0:
+                raise ValueError('Invalid bridge state')
+            if request is not None and (not isinstance(request, dict) or stage != 'api.accepted'):
+                raise ValueError('Invalid bridge request')
+        except (ValueError, TypeError, KeyError):
+            self._trace_poll_state('callback.invalid', payload_type=type(payload).__name__)
+            return
+        self._trace_poll_state(stage, sequence=sequence)
+        if request is None or sequence == self._action_claimed_sequence:
+            return
+        self._action_claimed_sequence = sequence
+        self._action_pending = True
+        trace = getattr(self, '_forge_trace', None)
+        if trace:
+            trace('web.action.received', sequence=sequence)
+        # Leave QWebEngine's callback before entering a native confirmation.
+        QTimer.singleShot(0, lambda: self._dispatch_action(request))
+
+    def _dispatch_action(self, request):
+        trace = getattr(self, '_forge_trace', None)
+        if trace:
+            trace('web.action.dispatch')
+        try:
+            if self._close_pending or self._close_approved or self.view.url().toString().split('?', 1)[0] != self._action_origin:
+                return
+            try:
+                result = self._run_action(self._document_path, request, self)
+            except Exception as exc:
+                result = {'success': False, 'message': str(exc)}
+                if trace:
+                    trace('web.action.error', error_type=type(exc).__name__)
+            if trace:
+                trace('web.action.finish', success=bool(result.get('success')))
+            self.view.page().runJavaScript('window.frbFinishAction && window.frbFinishAction(' + json.dumps(result, ensure_ascii=True) + ')')
+        finally:
+            self._action_pending = False
+
+    def request_save(self):
+        self.view.page().runJavaScript("window.frbEditorSave && window.frbEditorSave()")
+
+    def request_redock(self):
+        if (not self._document_path or not self.isWindow()
+                or self._close_pending or self._close_approved
+                or not callable(self._redock_document)):
+            return
+        self._redock_document(self)
 
     def _apply_native_titlebar_theme(self):
         """Match the Windows DWM caption to Launch's light/dark theme.
@@ -87,11 +266,14 @@ class OptionSettingsWindow(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
-        self._apply_native_titlebar_theme()
+        self.return_button.setVisible(bool(self._document_path and self.isWindow()
+                                           and callable(self._redock_document)))
+        if self.isWindow():
+            self._apply_native_titlebar_theme()
 
     def set_theme(self, theme):
         self._theme = 'dark' if str(theme).lower() == 'dark' else 'light'
-        if self.isVisible():
+        if self.isVisible() and self.isWindow():
             self._apply_native_titlebar_theme()
         if self.view.url().isValid():
             self.view.page().runJavaScript(
@@ -108,15 +290,59 @@ class OptionSettingsWindow(QDialog):
                 continue
             if not 1 <= port <= 65535 or not isinstance(token,str):
                 continue
-            self.view.load(QUrl(f'http://127.0.0.1:{port}/?token={token}&theme={self._theme}'))
-            self.label.setText('User設定は保存後に反映されます。Launchの再起動が必要な項目があります。')
+            self._action_origin = f'http://127.0.0.1:{port}/'
+            if self._forge_trace:
+                self._forge_trace('web.server.ready')
+            self.view.load(QUrl(f'{self._action_origin}?token={token}&theme={self._theme}' + ('&native=1' if callable(self._run_action) else '')))
+            self.label.setText(str(self._document_path) if self._document_path else 'User設定は保存後に反映されます。Launchの再起動が必要な項目があります。')
 
     def _on_error(self):
         message=bytes(self._process.readAllStandardError()).decode('utf-8','replace').strip()
         if message:
+            if self._forge_trace:
+                self._forge_trace('web.server.stderr', length=len(message))
             self.label.setText('Generic Editor: '+message[:400])
 
+    def reject(self):
+        if self._document_path and not self._close_approved:
+            self.close()
+        else:
+            super().reject()
+
+    def _confirm_document_close(self, state):
+        # Keep the pending guard during the shared confirmation's local event
+        # loop, so another close request cannot start a second approval.
+        try:
+            if not isinstance(state, dict):
+                title, message = '文書を閉じる', '編集状態を確認できません。閉じますか？'
+            elif state.get('saving'):
+                self.label.setText('保存中です。完了後に閉じてください。')
+                return
+            elif state.get('dirty'):
+                title, message = '未保存の変更', '未保存の変更を破棄して閉じますか？'
+            else:
+                self._close_approved = True
+                self.close()
+                return
+            answer = self._confirm_close(title, message, owner=self, warning=True)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self._close_approved = True
+            self.close()
+        except Exception as exc:
+            self.label.setText('終了確認エラー: ' + str(exc))
+        finally:
+            self._close_pending = False
+
     def closeEvent(self,event):
+        if getattr(self, '_action_pending', False):
+            event.ignore(); return
+        if self._document_path and not self._close_approved:
+            event.ignore()
+            if not self._close_pending:
+                self._close_pending = True
+                self.view.page().runJavaScript('window.frbEditorCloseState ? window.frbEditorCloseState() : null', self._confirm_document_close)
+            return
         # Release the local server when its owning window closes.
         if self._process.state()!=QProcess.ProcessState.NotRunning:
             self._process.terminate()

@@ -41,6 +41,9 @@ class OptionRuntimeTest(unittest.TestCase):
             self.skipTest('Studio Family repo not adjacent in this environment')
         if not find_node(self.launch, sibling):
             self.skipTest('Node is not installed')
+        # Registry and ViewDefs are Launch-owned, not Studio-owned.
+        shutil.copytree(Path(__file__).resolve().parents[1] / 'defs' / 'launch' / 'options',
+                        self.launch / 'defs' / 'launch' / 'options')
         user = self.state / 'UserConfig'
         user.mkdir(parents=True)
         user.joinpath('webview_settings.json').write_text(

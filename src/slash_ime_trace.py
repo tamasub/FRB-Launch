@@ -6,7 +6,7 @@ CascadeMenu editor and the SlashExpMenu editor. It NEVER records typed text,
 preedit/commit strings, paths, document names, or clipboard contents.
 """
 
-import datetime
+from log_manager import append_text
 import os
 import tempfile
 from pathlib import Path
@@ -39,7 +39,6 @@ class _ImeTrace(QObject):
         self.path = Path(path) if path else (Path(tempfile.gettempdir()) / 'FRBLaunch'
                                             / 'exp_keyboard_ime_trace.log')
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._file = self.path.open('a', encoding='utf-8', buffering=1)
         self._watched = {}
         self._serial = 0
         app.installEventFilter(self)
@@ -48,8 +47,7 @@ class _ImeTrace(QObject):
 
     def emit(self, event, role, detail=''):
         self._serial += 1
-        now = datetime.datetime.now().astimezone().isoformat(timespec='milliseconds')
-        self._file.write(f'{now} [{self._serial:05d}] {role} {event} {detail}\n')
+        append_text(self.path, f'[{self._serial:05d}] {role} {event} {detail}', iso=True)
 
     @staticmethod
     def _describe(obj):

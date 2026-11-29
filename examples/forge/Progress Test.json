@@ -1,0 +1,44 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forge — Progress Test",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "表示テスト",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "タイトル",
+                "type": "text",
+                "readOnly": true
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor",
+                "readOnly": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "progress_test",
+        "caption": "途中経過テスト",
+        "script": "./progress_test.py"
+      }
+    ]
+  },
+  "title": "共通担当者 — 途中経過テスト",
+  "body": "# 処理中表示の確認\n\n実行確認で「はい」を選択すると、約6秒のテストを開始します。\n\n- 右下にメッセージが出る\n- 進捗バーに切り替わる\n- Launchは操作可能\n- 完了後に処理中表示が消え、完了バルーンが出る\n\nGitコミット・業務データ更新は行いません。"
+}

@@ -1,0 +1,73 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forge — Git Commit",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "Git Commit",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "タイトル",
+                "type": "text",
+                "readOnly": true,
+                "lockable": true
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor",
+                "readOnly": true,
+                "lockable": true
+              },
+              {
+                "field": "zip_path",
+                "caption": "差分ZIP",
+                "type": "file-select",
+                "initial_directory": "%Downloads%",
+                "filter": "*.zip"
+              },
+              {
+                "field": "repository_id",
+                "caption": "コミット先（必ず選択）",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "",
+                    "label": "Launchから開いてください"
+                  }
+                ],
+                "options_source": "git_repositories"
+              },
+              {
+                "field": "commit_message",
+                "caption": "コミットメッセージ（空欄ならZIPファイル名）",
+                "type": "text"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "commit",
+        "caption": "Git Commit",
+        "script": "./git_commit.py"
+      }
+    ]
+  },
+  "title": "Git Commit",
+  "body": "### Gitコミット\n\n1. ダウンロードした差分ZIPを選択する。\n2. コミット先を明示的に選ぶ。\n3. 必要ならメッセージを編集する（空欄ならZIP名）。\n4. Git Commitを押し、対象・変更候補を確認して実行する。\n\n**ZIPはコミットメッセージの元です。展開・Pushは行いません。**\n未追跡ファイルの扱いは既存LaunchのGit設定に従います。\n\n",
+  "zip_path": "C:\\Users\\tsub-\\Downloads\\FRB_Apps_diff_20261129_forge_git_sample_v0_1.zip",
+  "repository_id": "launch",
+  "commit_message": ""
+}

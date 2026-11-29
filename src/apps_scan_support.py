@@ -3,7 +3,7 @@
 The fallback only discovers existing Start Menu .lnk files.  It does not
 resolve targets, invoke PowerShell/COM, bypass policy, or write to the Start Menu.
 """
-from datetime import datetime
+from log_manager import append_text
 import os
 from pathlib import Path
 
@@ -14,12 +14,8 @@ def append_apps_log(path, event, detail=''):
     Returns False if the user profile denies logging, rather than crashing the launcher.
     """
     try:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
         line = str(detail).replace('\r', '\\r').replace('\n', '\\n')[:2500]
-        with path.open('a', encoding='utf-8') as output:
-            output.write(f'{datetime.now():%Y-%m-%d %H:%M:%S} {event} {line}\n')
-        return True
+        return append_text(path, f'{event} {line}')
     except OSError:
         return False
 

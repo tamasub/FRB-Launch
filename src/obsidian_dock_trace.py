@@ -9,6 +9,7 @@ from ctypes import wintypes
 from datetime import datetime
 import hashlib
 import json
+from log_manager import append_json
 import os
 from pathlib import Path
 
@@ -29,14 +30,10 @@ def trace(event, **fields):
     """Best effort; logging cannot break the GUI or cause a window action."""
     try:
         path = log_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists() and path.stat().st_size >= MAX_BYTES:
-            path.replace(path.with_name(LOG_NAME + '.old'))
         item = {'time': datetime.now().astimezone().isoformat(timespec='milliseconds'),
                 'launch_pid': os.getpid(), 'event': event}
         item.update(fields)
-        with path.open('a', encoding='utf-8') as fp:
-            fp.write(json.dumps(item, ensure_ascii=False, default=str) + '\n')
+        append_json(path, item, max_bytes=MAX_BYTES, compact=False)
     except Exception:
         pass
 

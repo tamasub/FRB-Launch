@@ -1,7 +1,7 @@
 """Diagnostics without logging text-send payloads or arbitrary command arguments."""
 import base64
 import logging
-from logging.handlers import RotatingFileHandler
+from log_manager import rotating_handler
 from pathlib import Path
 from datetime import datetime
 from uuid import uuid4
@@ -13,7 +13,7 @@ def make_logger(folder):
     logger.propagate=False
     target=str(folder/'launch.log')
     if not any(getattr(h,'baseFilename',None)==target for h in logger.handlers):
-        handler=RotatingFileHandler(target,maxBytes=1024*1024,backupCount=3,encoding='utf-8')
+        handler=rotating_handler(target,maxBytes=1024*1024,backupCount=3,encoding='utf-8')
         handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
         logger.addHandler(handler)
     return logger

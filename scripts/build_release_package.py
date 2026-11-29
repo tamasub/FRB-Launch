@@ -124,10 +124,10 @@ def collect_files(launch_dist: Path, studio_runtime: Path, launch_source: Path, 
                 # data/markdown, etc. The updater must NEVER ship these as
                 # system-managed payload, even when given a full source tree.
                 approved = (rel.startswith(('NativeShell/_publish/', 'wwwroot/',
-                                            'defs/', 'tools/', 'runtime/'))
+                                            'defs/', 'tools/', 'runtime/', 'components/'))
                             or rel.startswith('data/json/00_rules/')
                             or rel == LAUNCH_ENUM_SOURCE)
-                if not approved:
+                if not approved or (rel.startswith('components/') and any(part in ('tests','examples','__pycache__') for part in Path(rel).parts)):
                     continue
             if key.casefold() not in reserved and selectable(f,key):result[key]=f
     for folder in ('defs','defaults','scripts','config'):

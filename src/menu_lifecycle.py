@@ -118,6 +118,7 @@ def install_terminal_menu(root):
         return
     from PySide6.QtCore import QObject, QEvent, Qt
     from PySide6.QtWidgets import QMenu
+    from shiboken6 import isValid
 
     class TerminalFilter(QObject):
         def __init__(self):
@@ -129,6 +130,8 @@ def install_terminal_menu(root):
             self.attach(root)
 
         def attach(self, menu):
+            if not isValid(root) or not isValid(menu):
+                return
             if getattr(menu, '_frb_terminal_owner', None) is self:
                 return
             menu._frb_terminal_owner = self
@@ -141,6 +144,8 @@ def install_terminal_menu(root):
                     self.attach(child)
 
         def prepare(self):
+            if not isValid(root):
+                return
             reset_selection(root)
             self.press = None
             for action in root.actions():
@@ -151,14 +156,25 @@ def install_terminal_menu(root):
         def on_triggered(self, action):
             # Fallback for QAction shortcuts/programmatic activations not
             # originating from a mouse release or Enter. Never close previews.
-            close_after_native_trigger(root, action)
+            if isValid(root) and isValid(action):
+                close_after_native_trigger(root, action)
 
         def cleanup(self):
             self.press = None
-            close_menu_tree(root, include_root=False)
+            if isValid(root):
+                close_menu_tree(root, include_root=False)
 
         def eventFilter(self, menu, event):
             kind = event.type()
+            # Destruction, layout and paint events are not menu commands.
+            # A submenu can outlive its original C++ root during a nested
+            # confirmation/worker event loop. Never dereference dead wrappers.
+            if kind not in (QEvent.Type.ActionAdded, QEvent.Type.Show,
+                            QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                            QEvent.Type.KeyPress):
+                return False
+            if not isValid(root) or not isValid(menu):
+                return False
             if kind == QEvent.Type.ActionAdded or kind == QEvent.Type.Show:
                 for action in menu.actions():
                     child = action.menu()

@@ -5664,6 +5664,12 @@ class ExpandedLauncherView(QWidget):
                 or QApplication.activeModalWidget() is not None):
             return False
         launcher = self.launcher
+        # An embedded Generic Editor owns its keyboard input, including Home,
+        # Ctrl+I and Ctrl+S; never treat it as a Files navigation control.
+        panel = getattr(self, 'studio_preview', None)
+        for editor in (getattr(panel, '_generic_widget', None), getattr(panel, '_options_widget', None)):
+            if editor is not None and (obj is editor or editor.isAncestorOf(obj)):
+                return False
         exp = getattr(self, 'embedded_files_exp', None)
         owned = obj.window() in (launcher, getattr(launcher, 'remote_window', None))
         if exp is not None and obj in (exp.tree, exp.tree.viewport()):
@@ -5833,7 +5839,11 @@ class ExpandedLauncherView(QWidget):
             # Non-parented SlashExpMenu popups retain their Launcher owner.
             if getattr(widget, 'launcher', None) is launcher:
                 return True
-            widget = widget.parentWidget()
+            try:
+                widget = widget.parentWidget()
+            except RuntimeError:
+                # A native menu can be destroyed during parent traversal.
+                return False
         return False
 
     def _finger_zero_is_text_entry(self, obj):
@@ -5902,13 +5912,15 @@ class ExpandedLauncherView(QWidget):
         Suppress the second delivery so one gesture opens only one menu.
         Do not steal shortcuts from unrelated applications or modal dialogs.
         """
+        kind = event.type()
+        if kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease, QEvent.Type.ContextMenu):
+            return False
         if not self._launch_owns_keyboard_source(obj):
             return False
         # The global shortcut must not hijack a modal confirmation/editor.
         if QApplication.activeModalWidget() is not None:
             self._launch_action_context_pending = False
             return False
-        kind = event.type()
         if kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             matched = is_ctrl_menu_key(event.key(), event.modifiers(),
                                        event.nativeVirtualKey())
@@ -5944,8 +5956,8 @@ class ExpandedLauncherView(QWidget):
         # Windows may deliver the Menu key ONLY as QContextMenuEvent, or
         # deliver it after KeyPress. Support both without toggling / twice.
         # Real mouse context menus remain entirely native.
-        if self._launch_owns_keyboard_source(obj):
-            if event.type() == QEvent.Type.ContextMenu:
+        if event.type() == QEvent.Type.ContextMenu:
+            if self._launch_owns_keyboard_source(obj):
                 from PySide6.QtGui import QContextMenuEvent
                 if event.reason() == QContextMenuEvent.Reason.Keyboard:
                     if not getattr(self, '_finger_menu_context_pending', False):
@@ -7735,6 +7747,14 @@ class ExpandedLauncherView(QWidget):
         virtual = row.get('_launch_virtual_node')
         if virtual is None and any(row.get(field) for field in
                                    ('_browse_file', '_indexed_file', '_file')):
+            from file_index import generic_editor_json
+            raw = row.get('_browse_file') or row.get('_indexed_file') or row.get('_file')
+            if isinstance(raw, str) and raw.casefold().endswith('.json'):
+                root = self.launcher.expander().values.get('studio_root', '')
+                # Resolve against the same installed Studio as the Node host.
+                root = self.launcher.generic_document_root(root)
+                if generic_editor_json(raw, root):
+                    return self.show_generic_document_preview(raw)
             from external_preview_route import external_preview_target
             from third_column_host_options import embedded_editor_enabled
             # Preserve the existing two-argument-free route for .md/.txt and
@@ -7871,6 +7891,8 @@ class ExpandedLauncherView(QWidget):
             elif getattr(studio, '_external_key', None) is not None:
                 if not studio.auto_release_external_for_switch():
                     return False
+            if not getattr(studio, 'release_generic_for_switch', lambda: True)():
+                return False
             # A successful handoff is NOT Preview ×: it must never send
             # WM_CLOSE to previously parked/auto-ejected VS Code guests.
             self._hide_studio_preview_only()
@@ -8015,6 +8037,9 @@ class ExpandedLauncherView(QWidget):
     def _ensure_studio_preview(self, owner='studio'):
         """Create/show the third-column host shared by Studio and Options."""
         if self._workspace_mode != 'files' or os.name != 'nt':
+            return False
+        current = getattr(getattr(self, 'studio_preview', None), '_generic_widget', None)
+        if current is not None and (current._close_pending or current._close_approved):
             return False
         if self.browser_preview is not None and not self.browser_preview.isHidden():
             keep_maximized = self._preview_maximized
@@ -8186,6 +8211,51 @@ class ExpandedLauncherView(QWidget):
         QTimer.singleShot(80, self.queue_rail_wheel_position)
         return True
 
+    def show_generic_document_preview(self, filename, *, existing_widget=None):
+        """Files List and explicit desktop return share one seating route."""
+        if existing_widget is not None:
+            # A deferred Studio release must not resurrect a closed document.
+            if (self.launcher.generic_document_session(filename) is not existing_widget
+                    or existing_widget._close_pending or existing_widget._close_approved):
+                return False
+        studio = getattr(self, 'studio_preview', None)
+        if (studio is not None and getattr(studio, '_target', None) is not None
+                and getattr(studio, '_process', None) is not None):
+            if not studio.request_studio_autoswitch(lambda: self.show_generic_document_preview(filename, existing_widget=existing_widget)):
+                self.launcher.info_notice('Studioの外出しが完了していません。既存画面を保持します。')
+            return True
+        if studio is not None and (getattr(studio, '_studio_popout_pending', False)
+                or getattr(studio, '_external_pending', None) is not None
+                or getattr(studio, '_vscode_switch_pending', None) is not None
+                or getattr(studio, '_sakura_guest_switch', None) is not None):
+            return True
+        was_open = bool(studio and not studio.isHidden())
+        try:
+            if not self._ensure_studio_preview(owner='generic_editor'):
+                return True
+            panel = self.studio_preview
+            if panel.sakura_attached() and not panel.release_sakura_guest_for_browser():
+                panel._explain_sakura_switch_blocked()
+                return True
+            if panel._external_key is not None and not panel.auto_release_external_for_switch():
+                return True
+            current = getattr(panel, '_generic_widget', None)
+            if current is not None and (current._close_pending or current._close_approved):
+                return True
+            widget = existing_widget if existing_widget is not None else self.launcher.open_generic_document(filename, dock=True)
+            if not panel.open_generic_document(widget):
+                # Never send a Generic Editor file to NativeShell as fallback.
+                if widget is not current and not widget.isVisible():
+                    widget.show()
+                return True
+            self._remember_third_column_file('generic_editor', filename)
+            self.queue_rail_wheel_position()
+        except Exception as exc:
+            if not was_open:
+                self._hide_studio_preview_only()
+            self.launcher.error('文書を第3列で開けません: ' + str(exc))
+        return True
+
     def show_option_settings_preview(self, launch_home, state_dir, studio_root):
         """Use the real Options Editor/Node save server in the third column."""
         studio = getattr(self, 'studio_preview', None)
@@ -8219,6 +8289,10 @@ class ExpandedLauncherView(QWidget):
         """Hide only the column. Do NOT undock, quit, or discard the editor."""
         panel = self.studio_preview
         if panel is None or panel.isHidden():
+            return
+        generic = getattr(panel, '_generic_widget', None)
+        if generic is not None:
+            generic.close()  # async shared dirty-confirm; hide on destruction only
             return
         # Third-party editors: request normal close, never park invisibly.
         # For unsaved documents WM_CLOSE prompts in the editor on the desktop.

@@ -8,6 +8,7 @@ import time
 import threading
 from contextlib import contextmanager
 from processing_display import processing_display, CURSOR, MESSAGE, PROGRESS
+from processing_dialog import FilesOperationProgress
 from menu_lifecycle import close_menu_tree, finish_selection, install_terminal_menu, selection_root
 import subprocess
 from pathlib import Path
@@ -135,7 +136,7 @@ from process_runner import start_process, should_start_before_dismiss, batch_scr
 from studio_theme_launch import studio_launch_arguments
 from launch_diagnostics import make_logger, wifi_transcript_arguments
 from log_retention import cleanup as cleanup_diagnostics
-from logging.handlers import RotatingFileHandler
+from log_manager import rotating_handler
 from runtime_paths import launch_home, bundled_studio_root
 from source_studio_path import editor_studio_root
 from launch_config_path import ensure_launch_config
@@ -197,7 +198,7 @@ STATE = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'FRBLaunch'
 os.environ['FRB_LAUNCH_HOME'] = str(LAUNCH_HOME)
 CONFIG = ensure_launch_config(LAUNCH_HOME, user_root=STATE / 'UserData')
 STATE.mkdir(parents=True, exist_ok=True)
-logging.basicConfig(handlers=[RotatingFileHandler(STATE / 'error.log', maxBytes=1024*1024,
+logging.basicConfig(handlers=[rotating_handler(STATE / 'error.log', maxBytes=1024*1024,
                                                   backupCount=2, encoding='utf-8')],
                     level=logging.WARNING,
                     format='%(asctime)s [%(levelname)s] %(message)s',
@@ -2021,103 +2022,6 @@ class FilesPasteWorker(QThread):
             self.failed.emit(exc)
         else:
             self.succeeded.emit(count)
-
-
-class FilesOperationProgress(QDialog):
-    """Reusable, noncancelable progress display for filesystem operations.
-
-    Keep native filesystem APIs on the GUI thread (especially Windows recycle
-    bin); repaint safely only between individual operations. A single large
-    file/dir may still occupy the UI until its filesystem call returns.
-    """
-    def __init__(self, parent, verb, total, *, mode=PROGRESS):
-        super().__init__(parent)
-        self.setWindowTitle('FRB Launch — 処理中')
-        self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
-        self.setWindowModality(Qt.WindowModality.ApplicationModal)
-        self.setMinimumWidth(360)
-        self._total = max(1, int(total))
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(10)
-        self._verb = str(verb)
-        self._spinner_frames = ('◐', '◓', '◑', '◒')
-        self._spinner_index = 0
-        self.heading = QLabel(f'{self._spinner_frames[0]}  {self._verb}しています…', self)
-        self.heading.setStyleSheet('font-size:14px;font-weight:600;')
-        layout.addWidget(self.heading)
-        colors = theme_palette(getattr(parent, 'color_theme', 'light'))
-        self.setStyleSheet(
-            f'QDialog {{ background:{colors["panel"]};color:{colors["text"]}; }}'
-            f'QLabel {{ color:{colors["text"]}; }}'
-            f'QProgressBar {{ border:1px solid {colors["panel_border"]};'
-            'border-radius:6px;height:16px;text-align:center; }}'
-            'QProgressBar::chunk { background:#65b99b;border-radius:5px; }')
-        self._spinner = QTimer(self)
-        self._spinner.setInterval(120)
-        self._spinner.timeout.connect(self._animate)
-        self._spinner.start()
-        self.detail = QLabel('準備中…', self)
-        # A long filename must NEVER widen the dialog or wrap to two lines.
-        # The per-file detail is always elided at the right edge.
-        self.detail.setWordWrap(False)
-        self.detail.setMinimumWidth(0)
-        self.detail.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                  QSizePolicy.Policy.Fixed)
-        self._detail_values = (0, self._total, '')
-        layout.addWidget(self.detail)
-        self.bar = QProgressBar(self)
-        # Indeterminate animation for a single potentially massive directory.
-        self.bar.setRange(0, 0 if self._total == 1 else self._total)
-        self.bar.setValue(0)
-        self.bar.setTextVisible(True)
-        layout.addWidget(self.bar)
-        if mode == MESSAGE:
-            self.detail.hide()
-            self.bar.hide()
-
-    def keyPressEvent(self, event):
-        # The processing display is not a cancellation control. In particular,
-        # Escape must not dismiss it while a background operation is running.
-        if event.key() == Qt.Key.Key_Escape:
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-    def _update_detail_text(self):
-        completed, total, name = self._detail_values
-        prefix = f'{completed} / {total} 件'
-        if name:
-            prefix += ' — '
-        fm = self.detail.fontMetrics()
-        available = max(1, self.detail.width() - 4)
-        remaining = max(1, available - fm.horizontalAdvance(prefix))
-        shown = fm.elidedText(name, Qt.TextElideMode.ElideRight, remaining) if name else ''
-        self.detail.setText(prefix + shown)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if hasattr(self, 'detail') and hasattr(self, '_detail_values'):
-            # Layout width settles after the initial show, and can change
-            # with Windows DPI or a user resizing the dialog.
-            QTimer.singleShot(0, self._update_detail_text)
-
-    def _animate(self):
-        self._spinner_index = (self._spinner_index + 1) % len(self._spinner_frames)
-        self.heading.setText(f'{self._spinner_frames[self._spinner_index]}  {self._verb}しています…')
-
-    def advance(self, completed, total, name=''):
-        if int(total) == 1:
-            if int(completed) >= 1:
-                self.bar.setRange(0, 1)
-                self.bar.setValue(1)
-        else:
-            self.bar.setMaximum(max(1, int(total)))
-            self.bar.setValue(int(completed))
-        self._detail_values = (completed, total, str(name or ''))
-        self._update_detail_text()
-        # Repaint/timers may run, but exclude new mouse/keyboard operations.
-        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
 
 class TimedStatusFooter(QLabel):
@@ -8578,6 +8482,8 @@ class Launcher(QWidget):
             existing = getattr(self, '_option_settings_window', None)
             if existing is not None and existing.isVisible():
                 existing.set_theme(resolved)
+            for document in getattr(self, '_generic_document_windows', {}).values():
+                document.set_theme(resolved)
         # Do not leave keyboard navigation on a hidden popup/menu button.
         if self.isVisible():
             self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
@@ -9416,7 +9322,10 @@ class Launcher(QWidget):
             return
         try:
             studio = self.expander().values.get('studio_root', '')
-            steps = file_index.launch_steps(path, studio_root=studio)
+            if Path(path).suffix.casefold() == '.json' and file_index.generic_editor_json(path, self.generic_document_root(studio)):
+                steps = [{'launch_action_type': 'GenericEditor', 'launch_target': str(path)}]
+            else:
+                steps = file_index.launch_steps(path, studio_root=studio)
             # Literal paths can contain percent signs. Preserve Expander semantics.
             protected = []
             for step in steps:
@@ -14889,13 +14798,7 @@ class Launcher(QWidget):
             elif action_id == 'run_in_powershell' and kind == 'file':
                 run_in_powershell(path)
             elif action_id == 'run_with_completion' and kind == 'file':
-                from script_completion_ui import ScriptCompletionController
-                controller = getattr(self, '_script_completion_controller', None)
-                if controller is None:
-                    controller = ScriptCompletionController(QApplication.instance(),
-                        STATE / 'ScriptRunLogs', lambda: theme_family(self.color_theme) != 'light')
-                    self._script_completion_controller = controller
-                controller.submit(path)
+                self.script_completion_controller().submit(path)
             elif action_id == 'open_explorer':
                 open_file_explorer(path)
             elif action_id == 'open_terminal':
@@ -14947,6 +14850,16 @@ class Launcher(QWidget):
         except (OSError, ValueError, RuntimeError) as exc:
             DIAG.exception('FILESYSTEM_CONTEXT action=%s target=%s', action_id, target)
             self.error('操作を実行できませんでした: ' + str(exc))
+
+    def script_completion_controller(self):
+        from script_completion_ui import ScriptCompletionController
+        controller = getattr(self, '_script_completion_controller', None)
+        if controller is None:
+            controller = ScriptCompletionController(QApplication.instance(),
+                STATE / 'ScriptRunLogs', lambda: theme_family(self.color_theme) != 'light',
+                retention_options=LOG_RETENTION_OPTIONS)
+            self._script_completion_controller = controller
+        return controller
 
     def git_commit_using_filename(self, selected_path):
         """Ask a human for the Git repository; filename is message text only."""
@@ -15144,6 +15057,12 @@ class Launcher(QWidget):
                 or getattr(view, '_workspace_mode', None) != 'files'
                 or getattr(self, 'view_mode', None) != 'expanded'):
             return False
+        # Generic documents must be classified against the actual editor runtime,
+        # before legacy Studio or VSCode can claim an external ViewDef JSON.
+        if step.get('launch_action_type') in ('Open', 'GenericEditor') and not step.get('launch_browser') and not step.get('launch_browser_profile'):
+            filename = step.get('launch_target', '')
+            if isinstance(filename, str) and filename.casefold().endswith('.json') and file_index.generic_editor_json(filename, self.generic_document_root(studio_root)):
+                return view.show_generic_document_preview(filename)
         from registered_editor_preview import registered_editor_preview
         preview = registered_editor_preview(step, studio_root)
         if preview is None:
@@ -15198,7 +15117,12 @@ class Launcher(QWidget):
                 # file-index hits and expanded-folder files. In particular, a
                 # Studio-managed JSON opens via --open-json instead of the OS
                 # file association. Authored Run/browser actions remain intact.
-                self.queue.extend(file_index.route_registered_open_step(step, studio_root))
+                if (step.get('launch_action_type') == 'Open' and not step.get('launch_browser') and not step.get('launch_browser_profile')
+                        and isinstance(step.get('launch_target'), str) and step['launch_target'].casefold().endswith('.json')
+                        and file_index.generic_editor_json(step['launch_target'], self.generic_document_root(studio_root))):
+                    self.queue.append({'launch_action_type': 'GenericEditor', 'launch_target': step['launch_target']})
+                else:
+                    self.queue.extend(file_index.route_registered_open_step(step, studio_root))
             # The editor route must inspect the ORIGINAL authored action:
             # route_registered_open_step can turn a plain .md/.json Open into
             # Run, and the ordinary Run queue must remain unchanged on refusal.
@@ -15248,6 +15172,68 @@ class Launcher(QWidget):
         except Exception as e:
             DIAG.exception('PREPARE failed');self.error(e)
 
+    def generic_document_root(self, configured):
+        from launch_option_runtime import find_studio_root
+        return find_studio_root(LAUNCH_HOME, configured) or configured
+
+    def generic_document_session(self, filename):
+        key = os.path.normcase(str(Path(filename).resolve()))
+        return getattr(self, '_generic_document_windows', {}).get(key)
+
+    def redock_generic_document(self, widget):
+        """Explicit return from a live desktop document, never reopen from disk."""
+        if (self.generic_document_session(widget._document_path) is not widget
+                or widget._close_pending or widget._close_approved):
+            return False
+        view = getattr(self, 'expanded_view', None)
+        if (view is None or self.view_mode != 'expanded' or view.isHidden()):
+            widget.label.setText('Launchの3列表示を開いてから、もう一度「第3列へ戻す」を押してください。')
+            return False
+        if not self.isVisible() or self.isMinimized():
+            self.show_launcher_normal_or_saved()
+        view.show_files_view()
+        self.raise_()
+        self.activateWindow()
+        return view.show_generic_document_preview(str(widget._document_path), existing_widget=widget)
+
+    def open_generic_document(self, filename, *, dock=False):
+        from option_settings_window import OptionSettingsWindow
+        path = Path(filename).resolve(strict=True)
+        key = os.path.normcase(str(path))
+        windows_by_path = getattr(self, '_generic_document_windows', {})
+        self._generic_document_windows = windows_by_path
+        existing = windows_by_path.get(key)
+        if existing is not None:
+            if not dock:
+                if existing.isWindow():
+                    existing.showNormal(); existing.raise_(); existing.activateWindow()
+                else:
+                    view = getattr(self, 'expanded_view', None)
+                    if view is not None and view.isVisible() and getattr(view, '_workspace_mode', None) == 'files':
+                        view.show_generic_document_preview(filename)
+                    elif view is not None and view.studio_preview is not None:
+                        view.studio_preview.pop_out_generic_document()
+            return existing
+        dialog = OptionSettingsWindow(LAUNCH_HOME, STATE,
+            studio_root=self.expander().values.get('studio_root', ''),
+            theme=self.color_theme, document_path=path,
+            confirm_close=self.ask_remote_confirmation,
+            redock_document=self.redock_generic_document,
+            run_action=self.run_forge_action, git_options=GIT_COMMIT_OPTIONS)
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        windows_by_path[key] = dialog
+        dialog.destroyed.connect(lambda *_: windows_by_path.pop(key, None))
+        if not dock:
+            dialog.show(); dialog.raise_(); dialog.activateWindow()
+        return dialog
+
+    def run_forge_action(self, document, request, owner):
+        from forge_action_host import run_document_action
+        return run_document_action(document, request, owner=owner,
+            confirm=self.ask_remote_confirmation,
+            controller=self.script_completion_controller(), launch_home=LAUNCH_HOME,
+            git_options=GIT_COMMIT_OPTIONS)
+
     def next_step(self):
         if not self.queue:self.busy=False;DIAG.info('COMPLETE');return
         step=self.queue.pop(0)
@@ -15267,6 +15253,8 @@ class Launcher(QWidget):
                 if step.get('launch_browser_profile'):self.open_target(step['launch_target'],step.get('launch_browser',''),step['launch_browser_profile'])
                 elif step.get('launch_browser'):self.open_target(step['launch_target'],step['launch_browser'])
                 else:self.open_target(step['launch_target'])
+            elif kind=='GenericEditor':
+                self.open_generic_document(step['launch_target'])
             elif kind=='Run':
                 program=step['launch_program'];args=studio_launch_arguments(program, step.get('launch_arguments',[]))
                 # BAT/CMD always starts in its own folder, including an
@@ -15355,6 +15343,9 @@ class Launcher(QWidget):
                     pass
 
     def quit(self):
+        if getattr(self, '_generic_document_windows', {}):
+            self.info_notice('文書編集ウィンドウを保存・終了してからLaunchを終了してください。')
+            return
         # A cross-process WinForms editor must be undocked before Qt destroys
         # the host HWND. Never terminate Studio with potentially unsaved data.
         view = getattr(self, 'expanded_view', None)

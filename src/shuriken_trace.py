@@ -9,7 +9,7 @@ import logging
 import os
 import time
 from datetime import datetime
-from logging.handlers import RotatingFileHandler
+from log_manager import rotating_handler
 from pathlib import Path
 
 # ===== Diagnostics ONLY: switch to False to disable the trace entirely. =====
@@ -35,7 +35,7 @@ def _logger():
             logger = logging.getLogger(f'frb.shuriken.trace.{os.getpid()}')
             logger.setLevel(logging.INFO)
             logger.propagate = False
-            handler = RotatingFileHandler(
+            handler = rotating_handler(
                 root / 'shuriken_trace.log', maxBytes=SHURIKEN_TRACE_MAX_BYTES,
                 backupCount=SHURIKEN_TRACE_BACKUP_COUNT, encoding='utf-8')
             handler.setFormatter(logging.Formatter('%(message)s'))

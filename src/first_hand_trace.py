@@ -9,7 +9,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from logging.handlers import RotatingFileHandler
+from log_manager import rotating_handler, json_record
 
 FIRST_HAND_TRACE_ENABLED = True  # Turn off after Windows diagnosis.
 _log = None
@@ -29,7 +29,7 @@ def first_hand_trace(event, **fields):
             logger.setLevel(logging.INFO)
             logger.propagate = False
             if not logger.handlers:
-                handle = RotatingFileHandler(path / 'first_hand_trace.log',
+                handle = rotating_handler(path / 'first_hand_trace.log',
                                              maxBytes=262144, backupCount=1,
                                              encoding='utf-8')
                 handle.setFormatter(logging.Formatter('%(message)s'))
@@ -42,6 +42,6 @@ def first_hand_trace(event, **fields):
                 record[key] = value
             elif key == 'reason':
                 record['reason'] = str(value)[:64]
-        _log.info(json.dumps(record, ensure_ascii=False))
+        _log.info(json_record(record))
     except Exception:
         _failed = True  # Logging must never affect mouse/Launch behavior.

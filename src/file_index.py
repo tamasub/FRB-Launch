@@ -439,9 +439,13 @@ def search_index(database, query, limit=100, *, entry_type=None):
         return []
 
 
-def studio_managed_json(path, studio_root):
-    """Consider JSON Studio-managed only if its ViewDef is resolvable."""
-    if not studio_root or not Path(path).is_file():
+def resolve_json_view_def(path, studio_root):
+    """Return an inline ViewDef object or the existing external ViewDef path.
+
+    Inline definitions do not depend on a configured Studio root.
+    No executable dispatch from JSON.
+    """
+    if not Path(path).is_file():
         return False
     try:
         with open(path, encoding='utf-8-sig') as stream:
@@ -449,12 +453,37 @@ def studio_managed_json(path, studio_root):
         if not isinstance(document, dict):
             return False
         ref = document.get('view_def')
-        if not isinstance(ref, str) or not ref.strip() or not ref.lower().endswith('.json'):
+        if isinstance(ref, dict):
+            return ref
+        if not studio_root or not isinstance(ref, str) or not ref.strip() or not ref.lower().endswith('.json'):
             return False
         root = Path(studio_root)
-        return any(candidate.is_file() for candidate in (
+        return next((candidate.resolve() for candidate in (
             root / 'defs' / ref, root / ref, Path(path).parent / ref,
-        ))
+        ) if candidate.is_file()), None)
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
+def studio_managed_json(path, studio_root):
+    definition = resolve_json_view_def(path, studio_root)
+    # Only Generic Editor currently supports inline definitions. Never send an
+    # inline grid definition to the legacy NativeShell resolver.
+    if isinstance(definition, dict):
+        return definition.get('editor') == 'generic_editor'
+    return bool(definition)
+
+
+def generic_editor_json(path, studio_root):
+    definition = resolve_json_view_def(path, studio_root)
+    if isinstance(definition, dict):
+        return definition.get('editor') == 'generic_editor'
+    if not definition:
+        return False
+    try:
+        with definition.open(encoding='utf-8-sig') as stream:
+            view = json.load(stream)
+        return isinstance(view, dict) and view.get('editor') == 'generic_editor'
     except (OSError, ValueError, UnicodeError):
         return False
 
@@ -474,6 +503,8 @@ def launch_steps(file, studio_root=''):
         return [{'launch_action_type': 'Run', 'launch_program': executable,
                  'launch_arguments': [path],
                  'launch_working_directory': str(Path(executable).parent)}]
+    if extension == '.json' and generic_editor_json(path, studio_root):
+        return [{'launch_action_type': 'GenericEditor', 'launch_target': path}]
     if extension == '.json' and studio_managed_json(path, studio_root):
         executable = Path(studio_root) / 'NativeShell' / '_publish' / 'FRBStudio.NativeShell.exe'
         if executable.is_file():

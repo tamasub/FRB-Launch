@@ -102,7 +102,8 @@ def main(argv=None, *, progress=None):
            'time':datetime.now().isoformat(timespec='seconds')},ensure_ascii=False,indent=2)+'\n','utf-8')
         os.replace(temp,statuspath)
     def log(msg):
-        with logpath.open('a',encoding='utf-8') as fp:fp.write(msg+'\n')
+        from log_manager import append_text
+        append_text(logpath, msg)
         print(msg,flush=True)
     def report(stage, message, current=None, total=None):
         log('[%s] %s' % (stage.upper(), message)) if current is None or current == total else None
