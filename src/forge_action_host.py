@@ -42,6 +42,9 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
     if len(raw) > 8 * 1024 * 1024:
         raise ValueError('Input JSON が大きすぎます')
     details = f'実行ファイル: {script}\n文書: {document}\n現在の編集内容をJSONとして渡します。\nスクリプトは現在のユーザー権限で動作します。'
+    sections = [dict(type='field', caption='実行ファイル', value=str(script), emphasis=True),
+                dict(type='warning', value='スクリプトは現在のユーザー権限で動作します。'),
+                dict(type='details', caption='詳細情報', value=details)]
     # The example uses the SAME repository selection and preview rules as Launch.
     # No document-supplied flag can impersonate this installed sample path.
     sample = (Path(launch_home) / 'examples/forge/git_commit.py').resolve()
@@ -56,15 +59,21 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
         preview = _run_qt_background(lambda: git_commit_preview(selected))
         if trace:
             trace('host.git.preview.end', count=len(preview['changes']))
-        changes = '\n'.join(preview['changes'])
-        details += (f'\n\nリポジトリ: {preview["repository"]}\nコミットメッセージ: {message}\n'
-                    f'変更候補: {len(preview["changes"])} 件\n{changes}\n'
-                    + ('未追跡ファイルも対象です。' if preview['include_untracked'] else '未追跡ファイルは追加しません。')
-                    + '\n選択ZIPはメッセージの元だけです。展開・Pushは行いません。')
+        repo_name = next((r.get('name') for r in options['repositories'] if r['id'] == snapshot['repository_id']), None)
+        sections = [
+            dict(type='field', caption='リポジトリ', value=str(repo_name or preview['repository']), emphasis=True),
+            dict(type='field', caption='コミットメッセージ', value=message),
+            dict(type='list', caption='変更対象', items=preview['changes']),
+            dict(type='warning' if preview['include_untracked'] else 'text',
+                 value='未追跡ファイルも対象です。' if preview['include_untracked'] else '未追跡ファイルは追加しません。'),
+            dict(type='text', value='選択ZIPはメッセージの元だけです。展開・Pushは行いません。'),
+            dict(type='details', caption='詳細情報', value=f'リポジトリパス: {preview["repository"]}\n{details}'),
+        ]
     if trace:
         trace('host.confirm.start')
-    if confirm('Forge — 実行確認', '指定されたスクリプトを実行しますか？',
-               informative=details, owner=owner, warning=True,
+    if confirm('Git Commit — 実行確認' if script == sample else 'FRB Forger — 実行確認',
+               '指定されたスクリプトを実行しますか？',
+               sections=sections, owner=owner, warning=True,
                yes_text='Git Commit' if script == sample else '実行', no_text='キャンセル') != QMessageBox.StandardButton.Yes:
         if trace:
             trace('host.confirm.cancelled')

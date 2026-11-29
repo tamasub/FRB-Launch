@@ -159,7 +159,10 @@ def test_ui_contract_shared_sort_and_processing():
     assert 'self.launcher.launch_sort_children(virtual)' in view
     assert 'self.launcher.launch_sort_mode(self._virtual_directory_node) or' in view
     assert 'self._launcher.launch_sort_children(virtual)' in exp
-    assert 'self.tree.header().sectionClicked.connect(self._launch_sort_header_clicked)' in exp
+    assert 'self.tree.setHeaderHidden(True)' in exp
+    assert 'setSectionResizeMode(QHeaderView.ResizeMode.Stretch)' in exp
+    assert 'ExplorerSortHeader' not in exp
+    assert 'self.tree.customContextMenuRequested.connect(self._show_folder_context)' in exp
 
 
 def test_save_route_retains_mode_on_failure_and_blocks_filtered_save(doc):

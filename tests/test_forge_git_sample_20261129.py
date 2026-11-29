@@ -49,3 +49,23 @@ def test_native_confirm_snapshot_and_flags(tmp_path,monkeypatch):
     assert not run_document_action(doc,request,confirm=Mock(return_value=0),**kwargs)['success'];controller.run_action.assert_not_called()
     assert run_document_action(doc,request,confirm=Mock(return_value=1),**kwargs)['success']
     assert doc.read_text()=='{}' and not paths[0].exists() and not controller._forge_request_running
+
+def test_git_confirmation_sections(tmp_path,monkeypatch):
+    from message_dialog_contract import validate_sections
+    import context_menu_actions as actions
+    qt=ModuleType('PySide6.QtWidgets');qt.QMessageBox=NS(StandardButton=NS(Yes=1));monkeypatch.setitem(sys.modules,'PySide6.QtWidgets',qt)
+    background=ModuleType('processing_display');background._run_qt_background=lambda fn:fn();monkeypatch.setitem(sys.modules,'processing_display',background)
+    folder=tmp_path/'examples/forge';folder.mkdir(parents=True);script=folder/'git_commit.py';script.write_text('pass');doc=folder/'doc.json';doc.write_text('{}')
+    archive=tmp_path/'日本語.zip';archive.touch()
+    options={'version':2,'enabled':True,'include_untracked':False,'repositories':[{'id':'test','name':'FRB Launch','path':str(tmp_path)}]}
+    changes=[f' M src/{i}.py' for i in range(53)]
+    monkeypatch.setattr(actions,'read_git_commit_options',lambda _:options)
+    monkeypatch.setattr(actions,'git_commit_preview',lambda _:dict(repository=tmp_path,changes=changes,include_untracked=False))
+    request={'action':{'enabled':True,'script':'git_commit.py','show_progress':True,'show_completion':True},'snapshot':{'zip_path':str(archive),'repository_id':'test','commit_message':''}}
+    controller=NS(_action_running=False,run_action=Mock())
+    confirm=Mock(return_value=0)
+    assert not run_document_action(doc,request,owner=None,confirm=confirm,controller=controller,launch_home=tmp_path,git_options=tmp_path/'unused')['success']
+    sections=validate_sections(confirm.call_args.kwargs['sections'])
+    assert sections[0]['value']=='FRB Launch' and sections[1]['value']=='日本語.zip'
+    assert sections[2]['items']==changes and str(tmp_path) in sections[-1]['value']
+    controller.run_action.assert_not_called()

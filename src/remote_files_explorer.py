@@ -11,10 +11,9 @@ from PySide6.QtCore import Qt, QPoint, QRectF, QSize, QTimer, Signal, QModelInde
 from PySide6.QtGui import (QDrag, QBrush, QColor, QCursor, QIcon, QPainter, QPen,
                            QPixmap, QStandardItem, QStandardItemModel)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout,
-                               QLabel, QLineEdit, QMenu, QPushButton, QSizeGrip, QStyle,
+                               QLabel, QLineEdit, QMenu, QPushButton, QSizeGrip, QStyle, QHeaderView,
                                QStyledItemDelegate, QTreeView, QVBoxLayout, QWidget)
 from launch_appearance import theme_palette, theme_family
-from list_sort_header import ExplorerSortHeader, set_list_sort
 from browser_nav_icons import browser_navigation_icon
 from passive_header_drag import PassiveHeaderDrag
 from bookmark_cursor_follow import cursor_target
@@ -625,7 +624,6 @@ class RemoteFilesExplorer(QWidget):
         QApplication.clipboard().dataChanged.connect(self._clipboard_changed)
         self._rename_in_progress = None
         self.tree = FilesExpWheelTree(self)
-        self.tree.setHeader(ExplorerSortHeader(Qt.Orientation.Horizontal, self.tree))
         self.tree.pointer_follow_enabled = lambda: bool(getattr(
             launcher, 'pointer_warp_enabled', True))
         self.tree.setObjectName('filesExpTree')
@@ -650,14 +648,13 @@ class RemoteFilesExplorer(QWidget):
         self._visible_refresh_timer.setInterval(1000)
         self._visible_refresh_timer.timeout.connect(self._flush_visible_exp_auto_refresh)
         self.tree.setItemDelegate(FilesExpRenameDelegate(self.tree))
-        # Exp has one real column. Its header sorts the selected authored
-        # folder's immediate children (not the mixed physical/Page roots).
-        self.tree.setHeaderHidden(False)
-        self.tree.header().setSectionsClickable(True)
+        # Exp is a navigation tree, not a Details List. Keep the native
+        # hidden header and stretch its sole column over the entire viewport.
+        self.tree.setHeaderHidden(True)
+        self.tree.header().setStretchLastSection(True)
+        self.tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.tree.header().setSectionsClickable(False)
         self.tree.header().setSortIndicatorShown(False)
-        self.tree.header().sectionClicked.connect(self._launch_sort_header_clicked)
-        self.tree.header().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.tree.header().customContextMenuRequested.connect(self._launch_sort_header_context)
         # Narrower than the Qt default, but leave room for arrows and icons.
         self.tree.setIndentation(18)
         self.tree.setAnimated(True)
@@ -1651,34 +1648,6 @@ class RemoteFilesExplorer(QWidget):
             return True
         return False
 
-    def _update_launch_sort_header(self):
-        from launch_item_sort import scope, MODES
-        node = self.remote_current_virtual_node()
-        key = scope(node)
-        launcher = self._launcher
-        eligible = bool(launcher is not None and key and launcher.launch_sort_eligible(key))
-        mode = launcher.launch_sort_mode(node) if eligible else None
-        header = self.tree.header()
-        label = '配下：' + (MODES.get(mode) or '通常順') if eligible else 'フォルダー'
-        self.model.setHeaderData(0, Qt.Orientation.Horizontal, label)
-        set_list_sort(header, 0, (mode or '').endswith('desc'),
-                      visible=bool(mode and mode.startswith('name')))
-        header.setToolTip('選択中のフォルダー配下を名前順にソート。保存・解除は右クリック。'
-                          if eligible else '物理フォルダー・Page全体の順序は変更しません。')
-
-    def _launch_sort_header_clicked(self, column):
-        from launch_item_sort import scope
-        key = scope(self.remote_current_virtual_node())
-        if column == 0 and self._launcher is not None and self._launcher.launch_sort_eligible(key):
-            self._selection_timer.stop()
-            self._launcher.toggle_launch_sort(key, 0)
-
-    def _launch_sort_header_context(self, point):
-        from launch_item_sort import scope
-        if self._launcher is not None:
-            self._launcher.show_launch_sort_context(scope(self.remote_current_virtual_node()),
-                self.tree.header().mapToGlobal(point), column='exp')
-
     def _selection_changed(self, index, _previous):
         """Debounce Exp's selection into a breadcrumb/List *content* update.
 
@@ -1686,7 +1655,6 @@ class RemoteFilesExplorer(QWidget):
         after 130 ms without any further movement. It does NOT select List as
         the operating column. Programmatic sync/restore is not navigation.
         """
-        self._update_launch_sort_header()
         self._schedule_tree_state_save()
         if self._syncing_directory or getattr(self, '_restoring_tree', False):
             return

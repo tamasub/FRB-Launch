@@ -1,0 +1,90 @@
+{
+  "base": "FRB_Apps_AI_components_20261129_163528_081052.zip",
+  "files": [
+    {
+      "path": "FRB_Launch/src/app.py",
+      "before_sha256": "1252099b2e535dd567b149703b0fb8461da71a0ac8233d09ec42279a93122694",
+      "after_sha256": "a5be592204300a2c9bdf615a08106b1e20ebfd5aa6636b9a30ce185a08b958ed"
+    },
+    {
+      "path": "FRB_Launch/src/forge_action_host.py",
+      "before_sha256": "f4a583dfd01478d893699c11e8f0a8f46c92b9d2c3ea2daa3cd98adb5cad2527",
+      "after_sha256": "bbfcaf1a23f969d18ae62b0d8ab785de5489e925116facfe76df0315bc13c08f"
+    },
+    {
+      "path": "FRB_Launch/src/message_dialog.py",
+      "before_sha256": "e4b12b4cdef1652403ed6e666838db523fd57420595b4a13e4e344a6f220e2dc",
+      "after_sha256": "bd115e55b3cba61a3b8e660fae8588e23d0aa2f3df2d0116ddd999a731dad450"
+    },
+    {
+      "path": "FRB_Launch/src/option_settings_window.py",
+      "before_sha256": "b9b00072122824944cb1e908cce783c90ff2dfc7c47f0691746404020f16d663",
+      "after_sha256": "9d1cec613b2cf358bd71003b1ba09b6ae856d1d29148e9b7c748dd5502d73d97"
+    },
+    {
+      "path": "FRB_Launch/src/remote_confirmation.py",
+      "before_sha256": "c59045e413c85842d11768d2f575bfa48e36657f8cb1551d1433e40b876b9859",
+      "after_sha256": "dabf3e4147db76c58b6d1e5cdc18e74338e0c71b280066fad598bc1d5aaec9d8"
+    },
+    {
+      "path": "FRB_Launch/src/remote_files_explorer.py",
+      "before_sha256": "aa3ff7e83c2fa84b871ac2a2a3ea98aaa0660a3158f116271a42aed9483c5e65",
+      "after_sha256": "c55bc9753c497c76c7be6c2432952caab25e41ca9bc63f143533ce6d26ad13ba"
+    },
+    {
+      "path": "FRB_Launch/tests/test_forge_git_sample_20261129.py",
+      "before_sha256": "87055e40b9a080b0e342a7ad87d8cfeb91becb339ab6c98c70c521b9443348e8",
+      "after_sha256": "a4e5beccc00d6c8711f014cf10a846285b3dee332ec15c302b84bbce621511ef"
+    },
+    {
+      "path": "FRB_Launch/tests/test_launch_item_sort_20261128.py",
+      "before_sha256": "c77258ca3c735122751d0b6fa49a834b29743376f7fefacae6f380c5ee179902",
+      "after_sha256": "1ab0290039aeea59f05cadfe523b2cc9717c085b0f521ab4310d7c746a17193c"
+    },
+    {
+      "path": "FRB_Studio/components/generic_editor/document_core.mjs",
+      "before_sha256": "11375d0ea30f0b9ab8f961ee32b1dad7128e65059227796892fbc248430e602d",
+      "after_sha256": "7e48d0790adff3d964469f9d259c85fc08461dd0b47ce51b4198918bb4a0e9d0"
+    },
+    {
+      "path": "FRB_Studio/components/generic_editor/editor.js",
+      "before_sha256": "b9afa91c01dacbef55604313a115a639d25e317c236efb4bff38f530e93e8521",
+      "after_sha256": "846eac6e8cf11296052eb1f63b0a29266d9ead580aa0880ad76d765d63abb305"
+    },
+    {
+      "path": "FRB_Studio/tests/option_settings/forge_action.test.mjs",
+      "before_sha256": "c7a1ff492b0b240bc52c8007e4700a55973cee10cc398656fe65e401b08b234b",
+      "after_sha256": "0140edc1640fa3dbe75be1fbca66c0d20039b0de411dfab6eb8fcd8245ad58b7"
+    },
+    {
+      "path": "FRB_Studio/tools/option_settings/server.mjs",
+      "before_sha256": "d5e39ce6d4d94c058b75fc79df675f3c918ec8680165a6cf6359fe9b023e3383",
+      "after_sha256": "19bf507b54c6a3224d027268b11d03f84f88e85fc62ce657199da46b0d94880e"
+    },
+    {
+      "path": "FRB_Launch/src/message_dialog_contract.py",
+      "before_sha256": null,
+      "after_sha256": "cd6103229b3086f40428fbf31a45b6c83722d8f165613006c9a8656dec339af0"
+    },
+    {
+      "path": "FRB_Launch/tests/test_structured_message_20261129.py",
+      "before_sha256": null,
+      "after_sha256": "4ce4ff4ee2d75dba545feb47fe248d1e2c68a8c179a6b1e1bfc6dd4bc3e2e016"
+    },
+    {
+      "path": "FRB_Launch/README_FORGER_DIALOG_PATH_20261129.md",
+      "before_sha256": null,
+      "after_sha256": "392ea8b76c393bfd510d51660ee941b48601491b26b46503c2decf9be46841d8"
+    },
+    {
+      "path": "FRB_Studio/components/generic_editor/file_path_contract.mjs",
+      "before_sha256": null,
+      "after_sha256": "137803d13210f3661c45f80eca859bed54f5e4adcd0f6fba684a3096f9dc4948"
+    },
+    {
+      "path": "FRB_Studio/tests/option_settings/file_path_contract.test.mjs",
+      "before_sha256": null,
+      "after_sha256": "cc158710f019dbdd7b426ddefebdea9ee8b886ffb3441db46f847caa20e1e7b7"
+    }
+  ]
+}

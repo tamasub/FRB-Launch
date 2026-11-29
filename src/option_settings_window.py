@@ -45,7 +45,7 @@ class OptionSettingsWindow(QDialog):
             raise ValueError("文書編集にはLaunch共通確認処理が必要です。")
         self._close_approved = False
         self._close_pending = False
-        self.setWindowTitle(self._document_path.name + ' — FRB Forge' if self._document_path else 'FRB Launch — オプション設定')
+        self.setWindowTitle(self._document_path.name + ' — FRB Forger' if self._document_path else 'FRB Launch — オプション設定')
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         if self._document_path:
             # Explicit desktop chrome survives Widget -> Window reparenting.

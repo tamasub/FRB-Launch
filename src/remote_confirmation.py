@@ -124,7 +124,7 @@ class ConfirmationInputGuard(QObject):
         current = obj
         while current is not None:
             try:
-                if any(current.inherits(name) for name in (
+                if getattr(current, 'property', lambda _: False)('structuredDialogText') or any(current.inherits(name) for name in (
                         'QAbstractButton', 'QDialogButtonBox', 'QLineEdit', 'QTextEdit',
                         'QPlainTextEdit', 'QAbstractSlider', 'QComboBox')):
                     return True
@@ -172,7 +172,7 @@ class ConfirmationInputGuard(QObject):
             try:
                 if any(current.inherits(name) for name in (
                         'QComboBox', 'QPlainTextEdit', 'QTextEdit',
-                        'QAbstractSlider')):
+                        'QAbstractSlider', 'QScrollArea')):
                     return True
             except (AttributeError, RuntimeError, TypeError):
                 pass
@@ -326,7 +326,7 @@ class RemoteConfirmation:
 
     def __init__(self, launcher, title, message, informative='', *,
                  yes_text=None, no_text=None, rich_text=False,
-                 warning=False, information=False, owner=None):
+                 warning=False, information=False, owner=None, sections=None):
         self.launcher = launcher  # Input routing is independent of dialog ownership.
         from message_dialog import build_message_dialog
         icon = (QMessageBox.Icon.Warning if warning else
@@ -334,7 +334,7 @@ class RemoteConfirmation:
                 QMessageBox.Icon.Question)
         self.dialog = build_message_dialog(
             launcher if owner is None else owner.window(), icon, title, message,
-            informative=informative, buttons=self.YES | self.NO, rich=rich_text)
+            informative=informative, buttons=self.YES | self.NO, rich=rich_text, sections=sections)
         if yes_text is not None:
             self.dialog.button(self.YES).setText(yes_text)
         if no_text is not None:

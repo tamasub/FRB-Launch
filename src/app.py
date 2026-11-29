@@ -9268,31 +9268,29 @@ class Launcher(QWidget):
             self.error('ファイル索引の設定JSONに問題があります: ' + str(exc))
             return
         status = file_index.index_status(self.file_index_db)
+        labels = {'registered':'既存設定のフォルダー', 'configured':'index_folders に指定したフォルダー', 'off':'無効'}
+        def field(caption, value):
+            return dict(type='field', caption=caption, value=str(value))
+        sections = [field('現在のモード', f'{mode}（{labels[mode]}）'),
+                    field('最大探索深さ', self.file_index_settings.get('max_depth'))]
         if status is None:
-            message = 'まだ索引がありません。トレイの「ファイル索引を今すぐ更新」を実行してください。'
+            sections.append(dict(type='text', value='まだ索引がありません。トレイの「ファイル索引を今すぐ更新」を実行してください。'))
         else:
-            roots = '\n'.join(status.get('roots', []))
-            warnings = '\n'.join(status.get('warnings', []))
-            message = (f"最終確認/更新: {status['updated_at']}\n"
-                       f"登録: {status['count']:,}件  /  除外: {status['excluded']:,}件\n"
-                       f"自動更新: {'ON' if self.file_index_settings.get('update_mode') == 'auto' else 'OFF'}\n"
-                       f"対象ルート:\n{roots}")
+            sections.extend([
+                field('最終確認/更新', status['updated_at']),
+                field('登録 / 除外', f"{status['count']:,}件 / {status['excluded']:,}件"),
+                field('自動更新', 'ON' if self.file_index_settings.get('update_mode') == 'auto' else 'OFF'),
+                dict(type='list', caption='対象ルート', items=status.get('roots', [])),
+            ])
             detail = file_index.index_root_status(self.file_index_db)
             if detail:
-                message += '\nルート別状態:'
-                for row in detail[:15]:
-                    message += (f"\n{row['root_path']}: {row['count']}件"
-                                f" / 最終チェック {row['checked_at']}")
-                if len(detail)>15:
-                    message += f'\nほか {len(detail)-15}ルート'
-            if warnings:
-                message += '\n警告（前回チェック時）:\n' + warnings
-        labels = {'registered':'既存設定のフォルダー', 'configured':'index_folders に指定したフォルダー', 'off':'無効'}
-        message = (f"現在のモード: {mode}（{labels[mode]}）\n"
-                   f"最大探索深さ: {self.file_index_settings.get('max_depth')}\n" + message)
+                sections.append(dict(type='list', caption='ルート別状態', items=[
+                    f"{row['root_path']}: {row['count']}件 / 最終チェック {row['checked_at']}" for row in detail]))
+            if status.get('warnings'):
+                sections.append(dict(type='list', caption='警告（前回チェック時）', items=status['warnings']))
         if mode == 'off':
-            message += '\n※旧DBが残っていても検索には使用されません。'
-        self.show_launch_notice(QMessageBox.Icon.Information, 'ファイル索引の状態', message)
+            sections.append(dict(type='warning', value='旧DBが残っていても検索には使用されません。'))
+        self.show_launch_notice(QMessageBox.Icon.Information, 'ファイル索引の状態', '', sections=sections)
 
     def clear_file_index(self):
         """Clear indexed rows safely, preserving the SQLite file and source data."""
@@ -9514,16 +9512,16 @@ class Launcher(QWidget):
         accepted = self.run_launch_button_dialog(dialog, editor=chooser)
         return state['selection'], accepted
 
-    def show_launch_notice(self, icon_type, title, message, *, owner=None):
+    def show_launch_notice(self, icon_type, title, message, *, owner=None, sections=None):
         """Single-button QMessageBox also uses common Launch click/wheel gate."""
         from message_dialog import build_message_dialog
         dialog = build_message_dialog(self if owner is None else owner.window(),
-                                      icon_type, title, message)
+                                      icon_type, title, message, sections=sections)
         self.run_launch_button_dialog(dialog)
 
     def ask_remote_confirmation(self, title, message, *, informative='',
                                 yes_text=None, no_text=None, rich_text=False,
-                                warning=False, information=False, owner=None):
+                                warning=False, information=False, owner=None, sections=None):
         """Safety-first Yes/No used by all Launch-owned simple confirmations.
 
         The question stays mouse/keyboard accessible, while Remote wheel and
@@ -9540,7 +9538,7 @@ class Launcher(QWidget):
         confirmation = RemoteConfirmation(
             self, title, message, informative, yes_text=yes_text,
             no_text=no_text, rich_text=rich_text, warning=warning,
-            information=information, owner=owner)
+            information=information, owner=owner, sections=sections)
         self._remote_confirmation = confirmation
         self._filesystem_dialog_depth = getattr(self, '_filesystem_dialog_depth', 0) + 1
         try:
