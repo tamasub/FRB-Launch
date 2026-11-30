@@ -49,7 +49,7 @@ REQUIRED_STUDIO = ('components/generic_editor/editor.js', 'components/generic_ed
                    'components/generic_editor/markdown_assets.mjs',
                    'components/markdown_editor/markdown_editor.js', 'components/table_editor/table_editor.js',
                    'components/data_source/read_snapshot.py',
-                   'tools/option_settings/server.mjs', 'tools/option_settings/options_core.mjs',
+                   'tools/option_settings/server.mjs', 'tools/option_settings/json_browse.mjs', 'tools/option_settings/options_core.mjs',
                    'tools/option_settings/cli.mjs', 'tools/option_settings/web/index.html',
                    'tools/change_core/cli.mjs', 'wwwroot/js/runtime/tree_model.js',
                    'wwwroot/js/services/changeset/change_diff.js',

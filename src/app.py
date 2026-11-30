@@ -15211,12 +15211,23 @@ class Launcher(QWidget):
                     elif view is not None and view.studio_preview is not None:
                         view.studio_preview.pop_out_generic_document()
             return existing
+        from remote_files_exp_roots import registered_folder_roots
+        from registered_root_studio import verified_registered_root
+        expand = self.expander().expand
+        exp_options = self.expanded_options or {}
+        files_page = str(exp_options.get('page_id') or 'system')
+        files_anchor = str(exp_options.get('files_item_id') or 'folders')
+        exp_roots = []
+        for candidate in registered_folder_roots(self._remote_files_first_column_rows(), expand):
+            source = verified_registered_root(candidate, self.pages, self.authored_items, expand)
+            if source and str(source.get('page_id')) == files_page and str(source.get('parent_item_id') or '') == files_anchor:
+                exp_roots.append(candidate)
         dialog = OptionSettingsWindow(LAUNCH_HOME, STATE,
             studio_root=self.expander().values.get('studio_root', ''),
             theme=self.color_theme, document_path=path,
             confirm_close=self.ask_remote_confirmation,
             redock_document=self.redock_generic_document,
-            run_action=self.run_forge_action, git_options=GIT_COMMIT_OPTIONS)
+            run_action=self.run_forge_action, git_options=GIT_COMMIT_OPTIONS, exp_roots=exp_roots)
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         windows_by_path[key] = dialog
         dialog.destroyed.connect(lambda *_: windows_by_path.pop(key, None))

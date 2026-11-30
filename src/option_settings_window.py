@@ -11,8 +11,8 @@ import shutil
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths
-from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths, QRect, QEvent
+from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QCursor
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QDialogButtonBox, QMessageBox
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -22,7 +22,7 @@ from third_column_host_options import ensure_app_embedding_user_options
 
 
 class OptionSettingsWindow(QDialog):
-    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, redock_document=None, run_action=None, git_options=None):
+    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, redock_document=None, run_action=None, git_options=None, exp_roots=None):
         super().__init__(parent)
         self._document_path = Path(document_path).resolve() if document_path else None
         self._confirm_close = confirm_close
@@ -74,6 +74,19 @@ class OptionSettingsWindow(QDialog):
         self.view=QWebEngineView(self)
         self._page=QWebEnginePage(self._profile, self.view)
         self.view.setPage(self._page)
+        self._configure_clipboard(self._page)
+        self._airgrid_windows = []
+        self._airgrid_dismiss_timer = QTimer(self)
+        self._airgrid_dismiss_timer.setInterval(50)
+        self._airgrid_dismiss_timer.timeout.connect(self._poll_airgrid_lifetime)
+        self._airgrid_pointer = None
+        self._airgrid_armed = False
+        self._airgrid_outside_since = None
+        self._airgrid_grace_until = 0.0
+        app = QGuiApplication.instance()
+        app.installEventFilter(self)
+        self._page.newWindowRequested.connect(self._open_airgrid_window)
+
         if self._forge_trace:
             self.view.loadFinished.connect(self._trace_web_loaded)
         # Scoped to this editor, never a global Launch shortcut. Web keydown
@@ -111,6 +124,8 @@ class OptionSettingsWindow(QDialog):
             args += ['--document', str(self._document_path)]
             downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
             args += ['--downloads', downloads or str(Path.home() / 'Downloads')]
+            if exp_roots is not None:
+                args += ['--exp-roots', json.dumps(exp_roots, ensure_ascii=False)]
             if git_options is not None:
                 from context_menu_actions import read_git_commit_options
                 try:
@@ -140,6 +155,149 @@ class OptionSettingsWindow(QDialog):
         self._process.readyReadStandardError.connect(self._on_error)
         self._process.errorOccurred.connect(lambda e: self.label.setText('起動エラー: '+self._process.errorString()))
         self._process.start()
+
+    def _configure_clipboard(self, page):
+        # The permission is scoped to this editor's exact loopback origin.
+        def trusted(url):
+            return bool(self._action_origin and url.scheme() == 'http' and url.host() == '127.0.0.1' and url.port() == QUrl(self._action_origin).port())
+        if hasattr(page, 'permissionRequested'):
+            def permission(p):
+                if p.permissionType().name == 'ClipboardReadWrite' and trusted(p.origin()):
+                    p.grant()
+                else:
+                    p.deny()
+            page.permissionRequested.connect(permission)
+        else:
+            def feature(url, kind):
+                if kind.name == 'ClipboardReadWrite':
+                    page.setFeaturePermission(url, kind, QWebEnginePage.PermissionPolicy.PermissionGrantedByUser if trusted(url) else QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
+            page.featurePermissionRequested.connect(feature)
+
+    def _open_airgrid_window(self, request):
+        # Only same-origin about:blank popups requested by our private editor.
+        # A separate QWebEngineView is a desktop window, not a clipped HTML panel.
+        if not self._document_path or not self._action_origin or not request.isUserInitiated():
+            return
+        if request.requestedUrl().toString() not in ('', 'about:blank'):
+            return
+        popup = QWebEngineView(self)
+        popup.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+        popup.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        popup.setWindowTitle('Keyboarder Ex AirGrid')
+        page = QWebEnginePage(self._profile, popup)
+        popup.setPage(page)
+        self._configure_clipboard(page)
+        is_root = not self._airgrid_windows
+        self._airgrid_windows.append(popup)
+        popup.destroyed.connect(lambda *_: self._forget_airgrid_window(popup))
+        page.newWindowRequested.connect(self._open_airgrid_window)
+        page.windowCloseRequested.connect(popup.close)
+        page.titleChanged.connect(popup.setWindowTitle)
+        root_position = None
+        def place(rect):
+            nonlocal root_position
+            if not rect.isValid(): return
+            if is_root and root_position is not None:
+                rect = QRect(rect)
+                rect.moveTopLeft(root_position)
+                screen = QGuiApplication.screenAt(root_position) or self.screen()
+            elif is_root:
+                view_rect = QRect(self.view.mapToGlobal(self.view.rect().topLeft()), self.view.size())
+                near = view_rect.adjusted(-24,-24,24,24)
+                # The embedded page can report screenX=0. Never launch the first
+                # popup at a remote screen edge; use the actual Forger viewport.
+                if not near.contains(rect.topLeft()):
+                    cursor = QCursor.pos()
+                    anchor = cursor if view_rect.contains(cursor) else view_rect.center()
+                    rect = QRect(rect)
+                    rect.moveTopLeft(anchor)
+                screen = QGuiApplication.screenAt(rect.topLeft()) or self.screen()
+            else:
+                screen = QGuiApplication.screenAt(rect.center()) or self.screen()
+            area = screen.availableGeometry()
+            w = min(max(220, rect.width()), area.width())
+            h = min(max(100, rect.height()), area.height())
+            x = max(area.left(), min(rect.x(), area.right() - w + 1))
+            y = max(area.top(), min(rect.y(), area.bottom() - h + 1))
+            popup.setGeometry(QRect(x,y,w,h))
+            if is_root: root_position = popup.geometry().topLeft()
+        page.geometryChangeRequested.connect(place)
+        geometry = request.requestedGeometry()
+        popup.resize(300, 200)
+        if not geometry.isValid() and is_root:
+            geometry = QRect(self.view.mapToGlobal(self.view.rect().center()), popup.size())
+        if geometry.isValid(): place(geometry)
+        request.openIn(page)
+        popup.show()
+        popup.raise_()
+        popup.activateWindow()
+        self._reset_airgrid_pointer()
+        self._airgrid_dismiss_timer.start()
+
+    def _reset_airgrid_pointer(self):
+        # Opening a window may synthesize pointer and focus events. Do not
+        # interpret those as a user's departure from the cascade.
+        self._airgrid_pointer = QCursor.pos()
+        self._airgrid_armed = False
+        self._airgrid_outside_since = None
+        self._airgrid_grace_until = time.monotonic() + 1.0
+
+    def _airgrid_contains(self, pos):
+        return any(w.isVisible() and w.frameGeometry().contains(pos)
+                   for w in self._airgrid_windows)
+
+    def eventFilter(self, watched, event):
+        # Real keyboard interaction switches the transient session back to
+        # keyboard mode. Do not use focusWindowChanged: Qt Tool windows and
+        # docked editors may retain focus in a different native window.
+        if getattr(self, '_airgrid_windows', None):
+            kind = event.type()
+            if kind in (QEvent.Type.KeyPress, QEvent.Type.InputMethod,
+                        QEvent.Type.MouseButtonPress):
+                window = watched
+                while window is not None and window not in self._airgrid_windows:
+                    window = window.parent()
+                if kind in (QEvent.Type.KeyPress, QEvent.Type.InputMethod):
+                    if window is not None:
+                        self._reset_airgrid_pointer()
+                elif not self._airgrid_contains(QCursor.pos()):
+                    if time.monotonic() >= self._airgrid_grace_until:
+                        self._dismiss_airgrid()
+        return super().eventFilter(watched, event)
+
+    def _poll_airgrid_lifetime(self):
+        if not self._airgrid_windows:
+            return
+        now = time.monotonic()
+        pos = QCursor.pos()
+        moved = pos != self._airgrid_pointer
+        self._airgrid_pointer = pos
+        inside = self._airgrid_contains(pos)
+        if inside:
+            self._airgrid_outside_since = None
+            if moved:
+                self._airgrid_armed = True
+        elif self._airgrid_armed and moved and self._airgrid_outside_since is None:
+            self._airgrid_outside_since = now
+        if (now >= self._airgrid_grace_until and self._airgrid_outside_since is not None
+                and now - self._airgrid_outside_since >= 0.45):
+            self._dismiss_airgrid()
+
+    def _dismiss_airgrid(self):
+        self._airgrid_dismiss_timer.stop()
+        self._airgrid_outside_since = None
+        # JS owns the cascade and overlay; native close is a fallback.
+        windows = tuple(self._airgrid_windows)
+        def close_remaining(_result=None):
+            for popup in windows:
+                if popup in self._airgrid_windows:
+                    popup.close()
+        self._page.runJavaScript(
+            "window.dispatchEvent(new Event('frb-airgrid-dismiss'))", close_remaining)
+
+    def _forget_airgrid_window(self, popup):
+        if popup in self._airgrid_windows: self._airgrid_windows.remove(popup)
+        if not self._airgrid_windows: self._airgrid_dismiss_timer.stop()
 
     def _trace_web_loaded(self, ok):
         if self._forge_trace:
@@ -293,7 +451,7 @@ class OptionSettingsWindow(QDialog):
             self._action_origin = f'http://127.0.0.1:{port}/'
             if self._forge_trace:
                 self._forge_trace('web.server.ready')
-            self.view.load(QUrl(f'{self._action_origin}?token={token}&theme={self._theme}' + ('&native=1' if callable(self._run_action) else '')))
+            self.view.load(QUrl(f'{self._action_origin}?token={token}&theme={self._theme}' + ('&native=1' if callable(self._run_action) else '') + ('&airgrid_native=1' if self._document_path else '')))
             self.label.setText(str(self._document_path) if self._document_path else 'User設定は保存後に反映されます。Launchの再起動が必要な項目があります。')
 
     def _on_error(self):
@@ -343,6 +501,8 @@ class OptionSettingsWindow(QDialog):
                 self._close_pending = True
                 self.view.page().runJavaScript('window.frbEditorCloseState ? window.frbEditorCloseState() : null', self._confirm_document_close)
             return
+        for popup in list(self._airgrid_windows):
+            popup.close()
         # Release the local server when its owning window closes.
         if self._process.state()!=QProcess.ProcessState.NotRunning:
             self._process.terminate()
