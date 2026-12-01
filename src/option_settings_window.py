@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths, QRect, QEvent
-from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QCursor
+from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QCursor, QDesktopServices
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QDialogButtonBox, QMessageBox
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -174,11 +174,18 @@ class OptionSettingsWindow(QDialog):
             page.featurePermissionRequested.connect(feature)
 
     def _open_airgrid_window(self, request):
-        # Only same-origin about:blank popups requested by our private editor.
+        # Only user-initiated requests from the private editor. Blank popups
+        # remain AirGrid; HTTP(S) destinations open in the system browser.
         # A separate QWebEngineView is a desktop window, not a clipped HTML panel.
         if not self._document_path or not self._action_origin or not request.isUserInitiated():
             return
-        if request.requestedUrl().toString() not in ('', 'about:blank'):
+        url = request.requestedUrl()
+        # Markdown Ctrl-click opens a user-initiated HTTP(S) popup. Route it
+        # to the system browser, not the embedded editor or AirGrid.
+        if url.scheme() in ('http', 'https') and url.isValid() and url.host() and not url.userInfo():
+            QDesktopServices.openUrl(url)
+            return
+        if url.toString() not in ('', 'about:blank'):
             return
         popup = QWebEngineView(self)
         popup.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
