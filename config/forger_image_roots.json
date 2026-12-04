@@ -1,0 +1,7 @@
+{
+  "variables": {},
+  "image_roots": {
+    "images_Root_1": "F:/FRB/images"
+  },
+  "default_image_root": "images_Root_1"
+}

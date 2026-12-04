@@ -1,0 +1,35 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger — Keyboarder Ex AirGrid",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "JSON探索",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "タイトル",
+                "type": "text"
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "title": "FRB Forger — FRB ちょい掘り！／Keyboarder Ex AirGrid サンプル",
+  "body": "---\ntitle: FRB Keyboarder Ex AirGrid\ndatasource: F:\\FRB_Apps\\FRB_Studio\\data\\json\\01_main\\_studio_work_incident_data_v2.json\ntags: [\"FRB\",\"Launch\"]\nauthor: \"\"\n---\n## FRB Studio インシデント管理\nF:\\FRB_Apps\\FRB_Studio\\data\\json\\01_main\\_studio_work_incident_data_v2.json\n\n## FRB Launch インデックス管理DB\nC:\\Users\\tsub-\\AppData\\Local\\FRBLaunch\\file_index.db\n\n"
+}

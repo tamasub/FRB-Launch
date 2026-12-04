@@ -8485,8 +8485,9 @@ class Launcher(QWidget):
             existing = getattr(self, '_option_settings_window', None)
             if existing is not None and existing.isVisible():
                 existing.set_theme(resolved)
-            for document in getattr(self, '_generic_document_windows', {}).values():
-                document.set_theme(resolved)
+            workspace = getattr(self, '_forger_workspace', None)
+            if workspace is not None:
+                workspace.set_theme(resolved)
         # Do not leave keyboard navigation on a hidden popup/menu button.
         if self.isVisible():
             self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
@@ -13558,7 +13559,9 @@ class Launcher(QWidget):
                 return
             from option_settings_window import OptionSettingsWindow
             studio_root = self.expander().values.get('studio_root', '')
-            dialog = OptionSettingsWindow(LAUNCH_HOME, STATE, studio_root=studio_root, parent=self, theme=self.color_theme)
+            dialog = OptionSettingsWindow(LAUNCH_HOME, STATE, studio_root=studio_root, parent=self, theme=self.color_theme,
+                                          confirm_close=self.ask_remote_confirmation,
+                                          show_notice=self.show_launch_notice)
             self._option_settings_window = dialog
             dialog.show()
             dialog.raise_()
@@ -15175,7 +15178,7 @@ class Launcher(QWidget):
 
     def generic_document_session(self, filename):
         key = os.path.normcase(str(Path(filename).resolve()))
-        return getattr(self, '_generic_document_windows', {}).get(key)
+        return getattr(self, '_forger_workspace', None) if key in getattr(self, '_generic_document_windows', {}) else None
 
     def redock_generic_document(self, widget):
         """Explicit return from a live desktop document, never reopen from disk."""
@@ -15184,7 +15187,8 @@ class Launcher(QWidget):
             return False
         view = getattr(self, 'expanded_view', None)
         if (view is None or self.view_mode != 'expanded' or view.isHidden()):
-            widget.label.setText('Launchの3列表示を開いてから、もう一度「第3列へ戻す」を押してください。')
+            message = 'Launchの3列表示を開いてから、もう一度「FRB Launchへ戻す」を押してください。'
+            getattr(widget, '_show_status', widget.label.setText)(message)
             return False
         if not self.isVisible() or self.isMinimized():
             self.show_launcher_normal_or_saved()
@@ -15199,18 +15203,15 @@ class Launcher(QWidget):
         key = os.path.normcase(str(path))
         windows_by_path = getattr(self, '_generic_document_windows', {})
         self._generic_document_windows = windows_by_path
-        existing = windows_by_path.get(key)
-        if existing is not None:
+        from forger_workspace import ForgerWorkspace
+        workspace = getattr(self, '_forger_workspace', None)
+        if workspace is not None and (workspace._close_pending or workspace._close_approved):
+            raise RuntimeError('文書の終了確認中です。')
+        if key in windows_by_path:
+            workspace.select(key)
             if not dock:
-                if existing.isWindow():
-                    existing.showNormal(); existing.raise_(); existing.activateWindow()
-                else:
-                    view = getattr(self, 'expanded_view', None)
-                    if view is not None and view.isVisible() and getattr(view, '_workspace_mode', None) == 'files':
-                        view.show_generic_document_preview(filename)
-                    elif view is not None and view.studio_preview is not None:
-                        view.studio_preview.pop_out_generic_document()
-            return existing
+                self._show_forger_workspace(workspace)
+            return workspace
         from remote_files_exp_roots import registered_folder_roots
         from registered_root_studio import verified_registered_root
         expand = self.expander().expand
@@ -15222,18 +15223,63 @@ class Launcher(QWidget):
             source = verified_registered_root(candidate, self.pages, self.authored_items, expand)
             if source and str(source.get('page_id')) == files_page and str(source.get('parent_item_id') or '') == files_anchor:
                 exp_roots.append(candidate)
-        dialog = OptionSettingsWindow(LAUNCH_HOME, STATE,
-            studio_root=self.expander().values.get('studio_root', ''),
-            theme=self.color_theme, document_path=path,
-            confirm_close=self.ask_remote_confirmation,
-            redock_document=self.redock_generic_document,
-            run_action=self.run_forge_action, git_options=GIT_COMMIT_OPTIONS, exp_roots=exp_roots)
-        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        created = workspace is None
+        if created:
+            workspace = ForgerWorkspace(theme=self.color_theme,
+                confirm=self.ask_remote_confirmation, notice=self.show_launch_notice,
+                redock=self.redock_generic_document, open_document=self.open_generic_document,
+                validate_document=lambda f: file_index.generic_editor_json(f, self.generic_document_root(self.expander().values.get('studio_root', ''))),
+                session_closed=lambda k: windows_by_path.pop(k, None),
+                pick_files=self.pick_forger_documents)
+        try:
+            dialog = OptionSettingsWindow(LAUNCH_HOME, STATE,
+                studio_root=self.expander().values.get('studio_root', ''), parent=workspace,
+                theme=self.color_theme, document_path=path,
+                confirm_close=self.ask_remote_confirmation,
+                show_notice=self.show_launch_notice,
+                redock_document=self.redock_generic_document,
+                run_action=self.run_forge_action, git_options=GIT_COMMIT_OPTIONS, exp_roots=exp_roots,
+                workspace=workspace)
+            dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+            workspace.add_session(dialog)
+        except Exception:
+            if created:
+                workspace.deleteLater()
+            raise
         windows_by_path[key] = dialog
-        dialog.destroyed.connect(lambda *_: windows_by_path.pop(key, None))
+        if created:
+            self._forger_workspace = workspace
+            workspace.destroyed.connect(lambda *_: self._forget_forger_workspace(workspace))
         if not dock:
-            dialog.show(); dialog.raise_(); dialog.activateWindow()
-        return dialog
+            self._show_forger_workspace(workspace)
+        return workspace
+
+    def pick_forger_documents(self, owner, title, directory, file_filter):
+        # Native picker shares Launch's no-dismiss guard while its window owns focus.
+        self._filesystem_dialog_depth = getattr(self, '_filesystem_dialog_depth', 0) + 1
+        try:
+            return QFileDialog.getOpenFileNames(owner, title, directory, file_filter)
+        finally:
+            self._filesystem_dialog_depth -= 1
+
+    def _forget_forger_workspace(self, workspace):
+        if getattr(self, '_forger_workspace', None) is workspace:
+            self._forger_workspace = None
+
+    def _show_forger_workspace(self, workspace):
+        if workspace.is_desktop():
+            workspace.show_desktop()
+            return
+        view = getattr(self, 'expanded_view', None)
+        panel = getattr(view, 'studio_preview', None)
+        if panel is not None and getattr(panel, '_generic_widget', None) is workspace:
+            if view.isVisible() and getattr(view, '_workspace_mode', None) == 'files' and panel.isVisible():
+                workspace.show()
+                workspace.view.setFocus()
+            else:
+                panel.pop_out_generic_document()
+        else:
+            workspace.show_desktop()
 
     def run_forge_action(self, document, request, owner):
         from forge_action_host import run_document_action

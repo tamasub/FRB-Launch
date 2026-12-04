@@ -1657,7 +1657,7 @@ class ExpandedLauncherView(QWidget):
         self.favorite_dropdown = QToolButton(self.address_bar)
         self.favorite_dropdown.setObjectName('expandedFavoriteDropdown')
         self.favorite_dropdown.setText('')
-        self.favorite_dropdown.setIcon(combo_chevron_icon(self.launcher.color_theme))
+        self.favorite_dropdown.setIcon(combo_chevron_icon(self.launcher.color_theme, offset_x=2, offset_y=1))
         self.favorite_dropdown.setToolTip('作業フォルダーのお気に入り一覧')
         # The Tab ring can focus this button; Ctrl+G opens its popup directly.
         self.favorite_dropdown.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -2911,7 +2911,7 @@ class ExpandedLauncherView(QWidget):
         self.middle_parent_return_hint.setStyleSheet(
             f'QLabel#filesListParentReturnHint {{ background:transparent;'
             f' color:{"#adb4af" if light else "#87928b"};font-size:12px; }}')
-        self.favorite_dropdown.setIcon(combo_chevron_icon(theme_family(theme)))
+        self.favorite_dropdown.setIcon(combo_chevron_icon(theme_family(theme), offset_x=2, offset_y=1))
         self.address_bar._position_dropdown()
         self.shared_icon.setPixmap(header_icon('folder', theme_family(theme)).pixmap(28, 28))
         if self.bookmarks_root is not None:
@@ -8212,6 +8212,15 @@ class ExpandedLauncherView(QWidget):
             if (self.launcher.generic_document_session(filename) is not existing_widget
                     or existing_widget._close_pending or existing_widget._close_approved):
                 return False
+        # New/reselected files join the existing desktop workspace. Only the
+        # explicit return button moves the entire workspace back into Launch.
+        workspace = getattr(self.launcher, '_forger_workspace', None)
+        if existing_widget is None and workspace is not None and workspace.is_desktop():
+            try:
+                self.launcher.open_generic_document(filename, dock=False)
+            except Exception as exc:
+                self.launcher.error('文書を開けません: ' + str(exc))
+            return True
         studio = getattr(self, 'studio_preview', None)
         if (studio is not None and getattr(studio, '_target', None) is not None
                 and getattr(studio, '_process', None) is not None):
@@ -8240,7 +8249,7 @@ class ExpandedLauncherView(QWidget):
             if not panel.open_generic_document(widget):
                 # Never send a Generic Editor file to NativeShell as fallback.
                 if widget is not current and not widget.isVisible():
-                    widget.show()
+                    widget.show_desktop()
                 return True
             self._remember_third_column_file('generic_editor', filename)
             self.queue_rail_wheel_position()

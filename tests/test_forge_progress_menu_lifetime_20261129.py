@@ -60,6 +60,7 @@ def test_webengine_callback_defers_native_execution_and_clears_pending():
     env=dict(QTimer=NS(singleShot=lambda ms,fn:queued.append(fn)),json=json)
     receive=method('option_settings_window.py','_receive_action',env)
     dispatch=method('option_settings_window.py','_dispatch_action',env)
+    owner.dialog_owner=lambda:owner
     owner._dispatch_action=lambda req:dispatch(owner,req)
     packet=lambda n:json.dumps({'stage':'api.accepted','sequence':n,'request':{'id':n}})
     receive(owner,packet(1));receive(owner,packet(2))

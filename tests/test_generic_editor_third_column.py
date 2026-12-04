@@ -30,7 +30,7 @@ def test_files_route_uses_actual_editor_root_before_native_shell(tmp_path, inlin
 
 def test_new_dock_uses_existing_editor_without_new_server_and_reselect_preserves():
     widget = NS(_close_pending=False, _close_approved=False, _document_path=Path('文書.json'),
-                hide=Mock(), setParent=Mock(), setMinimumSize=Mock(), show=Mock(),
+                hide=Mock(), setParent=Mock(), rebind_editor_view=Mock(), setMinimumSize=Mock(), show=Mock(), leave_desktop_shell=Mock(),
                 isWindow=lambda: False, isVisible=lambda: False,
                 destroyed=NS(connect=Mock()), view=NS(setFocus=Mock()))
     panel = NS(_generic_widget=None, _target=None, _process=None, _external_key=None,
@@ -40,7 +40,9 @@ def test_new_dock_uses_existing_editor_without_new_server_and_reselect_preserves
     assert open_doc(panel, widget)
     assert panel._generic_widget is widget
     panel.title_label.setText.assert_called_with('FRB Forger — 文書.json')
+    widget.leave_desktop_shell.assert_called_once_with()
     widget.setParent.assert_called_once_with(panel.content_stack, 1)
+    widget.rebind_editor_view.assert_called_once_with()
     panel.content_stack.addWidget.assert_called_once_with(widget)
     assert open_doc(panel, widget)
     panel.content_stack.addWidget.assert_called_once_with(widget)
@@ -61,13 +63,11 @@ def test_popout_preserves_live_widget_and_refuses_during_close():
     assert release(panel)
     assert panel._generic_widget is None
     panel.content_stack.removeWidget.assert_called_once_with(widget)
-    widget.setParent.assert_called_once_with(None, 2)
-    widget.show.assert_called_once()
-    widget.move.assert_called_once_with(1220, 450)
-    widget.resize.assert_called_once_with(700, 600)
+    widget.setParent.assert_not_called()
+    widget.rebind_editor_view.assert_not_called()
+    widget.show_desktop.assert_called_once_with((1220, 450, 700, 600), activate=False)
     panel.content_stack.setCurrentWidget.assert_called_once_with(panel.host)
-    widget.setAttribute.assert_any_call(3, True)
-    widget.setAttribute.assert_any_call(3, False)
+
 
 
 def desktop_widget():
@@ -78,14 +78,15 @@ def desktop_widget():
               _frb_desktop_geometry=None, _document_path=Path('文書.json'),
               mapToGlobal=Mock(return_value=point), size=lambda: NS(width=lambda:700,height=lambda:600),
               screen=lambda: NS(availableGeometry=lambda:screen), hide=Mock(),
-              setParent=Mock(),setMinimumSize=Mock(),resize=Mock(),move=Mock(),show=Mock(),
+              setParent=Mock(),rebind_editor_view=Mock(),setMinimumSize=Mock(),resize=Mock(),move=Mock(),show=Mock(),
               setAttribute=Mock(),raise_=Mock(),activateWindow=Mock(),view=NS(setFocus=Mock()),
+              leave_desktop_shell=Mock(), show_desktop=Mock(), activate_desktop=Mock(), is_desktop=lambda:True,
               destroyed=NS(connect=Mock()))
 
 
 def release_method():
     return fn('studio_preview_panel.py','release_generic_for_switch',
-              Qt=NS(WidgetAttribute=NS(WA_ShowWithoutActivating=3)), QPoint=lambda x,y:(x,y))
+              Qt=NS(WidgetAttribute=NS(WA_ShowWithoutActivating=3)), QPoint=lambda x,y:(x,y), QRect=lambda *v:v)
 
 
 def test_explicit_popout_hides_column_before_foreground_handoff():
@@ -94,12 +95,10 @@ def test_explicit_popout_hides_column_before_foreground_handoff():
     panel=NS(_generic_widget=widget, content_stack=Mock(),host=object(),_sync_popout_button=Mock(),
              popout_requested=NS(emit=lambda:calls.append('hide pane')))
     panel.release_generic_for_switch=lambda:release_method()(panel)
-    widget.raise_.side_effect=lambda:calls.append('raise')
-    widget.activateWindow.side_effect=lambda:calls.append('activate')
-    widget.view.setFocus.side_effect=lambda:calls.append('focus')
+    widget.activate_desktop.side_effect=lambda:calls.append('activate desktop')
     pop=fn('studio_preview_panel.py','pop_out_generic_document')
     assert pop(panel)
-    assert calls==['hide pane','raise','activate','focus']
+    assert calls==['hide pane','activate desktop']
     assert not pop(panel)  # repeated release cannot hide an unrelated guest
 
 
@@ -109,6 +108,7 @@ def test_return_roundtrip_reuses_web_page_and_saved_desktop_geometry():
     widget.isWindow=lambda:True
     widget.isVisible=lambda:True
     widget.normalGeometry=lambda:geometry
+    widget.leave_desktop_shell.side_effect=lambda:setattr(widget,'_frb_desktop_geometry',geometry)
     widget._process=object()
     page=object()
     widget.view.page=lambda:page
@@ -124,10 +124,9 @@ def test_return_roundtrip_reuses_web_page_and_saved_desktop_geometry():
         assert panel.release_generic_for_switch()
         assert panel._generic_widget is None
         assert widget._process is process and widget.view.page() is page
-    assert widget.resize.call_args_list[-1].args==(850,620)
-    assert widget.move.call_args_list[-1].args==(100,120)
+    assert widget.show_desktop.call_args_list[-1].args==((100,120,850,620),)
     widget.destroyed.connect.assert_called_once()
-    widget.activateWindow.assert_not_called() # automatic release doesn't steal focus
+    widget.activate_desktop.assert_not_called() # automatic release doesn't steal focus
 
 
 def test_desktop_return_uses_existing_widget_and_refuses_stale_session():
@@ -200,4 +199,85 @@ def test_explicit_popout_tool_mode_dismisses_launch_not_editor():
     pop=fn('studio_preview_panel.py','pop_out_generic_document')
     assert pop(panel)
     panel.launcher.dismiss.assert_called_once()
-    widget.activateWindow.assert_called_once()
+    widget.activate_desktop.assert_called_once()
+
+
+def test_rebind_replaces_only_surface_not_page_or_process():
+    old=Mock();new=Mock();page=object();process=object();profile=object();layout=Mock()
+    layout.indexOf.return_value=0
+    widget=NS(_document_path=Path('doc.json'),view=old,_page=page,_process=process,_profile=profile,
+              _editor_layout=layout,_apply_editor_surface_background=Mock(),update=Mock())
+    widget._release_view=lambda:fn('option_settings_window.py','_release_view')(widget)
+    fn('option_settings_window.py','rebind_editor_view',QWebEngineView=Mock(return_value=new))(widget)
+    assert widget.view is new and widget._page is page and widget._process is process and widget._profile is profile
+    old.setPage.assert_called_once_with(None);new.setPage.assert_called_once_with(page)
+    layout.removeWidget.assert_called_once_with(old);layout.insertWidget.assert_called_once_with(0,new,1)
+    old.hide.assert_called_once();old.deleteLater.assert_called_once();new.show.assert_called_once()
+    new.load.assert_not_called();layout.activate.assert_called_once()
+
+
+def test_fresh_desktop_shell_is_separate_from_session_and_preserves_page():
+    shell=Mock();shell.body=Mock();page=object();process=object();new=Mock();factory=Mock(return_value=new)
+    widget=NS(_desktop_shell=None,_frb_desktop_geometry=None,_redock_document=Mock(),
+              hide=Mock(),setParent=Mock(),return_button=Mock(),show=Mock(),label=Mock(),destroyed=Mock(),
+              _release_view=Mock(),_editor_footer=Mock(),_apply_native_titlebar_theme=Mock(),activate_desktop=Mock(),
+              _page=page,_process=process,_trace_desktop_surface=Mock())
+    calls=[];shell.show.side_effect=lambda:calls.append('shell shown')
+    factory.side_effect=lambda parent:(calls.append('new surface') or new)
+    show=fn('option_settings_window.py','show_desktop',_ForgerDesktopShell=Mock(return_value=shell),
+            QWebEngineView=factory,QHBoxLayout=Mock(),QTimer=NS(singleShot=Mock()),
+            Qt=NS(WidgetAttribute=NS(WA_ShowWithoutActivating=2)))
+    show(widget,(1,2,700,600),activate=False)
+    assert widget._desktop_shell is shell and widget._page is page and widget._process is process
+    widget.setParent.assert_not_called();widget.show.assert_not_called()
+    factory.assert_called_once_with(shell);new.setPage.assert_called_once_with(page)
+    shell.body.addWidget.assert_called_once_with(new,1);widget._release_view.assert_called_once_with()
+    shell.setGeometry.assert_called_once_with((1,2,700,600))
+    assert calls==['shell shown','new surface'];widget.activate_desktop.assert_not_called()
+    show(widget);widget.activate_desktop.assert_called_once();factory.assert_called_once()
+    leave=fn('option_settings_window.py','leave_desktop_shell');leave(widget)
+    assert widget._desktop_shell is None and widget._frb_desktop_geometry is shell.normalGeometry.return_value
+    widget._editor_footer.addWidget.assert_any_call(widget.label,1);shell.deleteLater.assert_called_once()
+
+
+def test_web_confirmation_does_not_use_origin_as_title():
+    owner=NS(dialog_owner=Mock(),_document_path=Path("doc.json"),_confirm_close=Mock(return_value=1))
+    confirm=fn('option_settings_window.py','javaScriptConfirm',QMessageBox=NS(StandardButton=NS(Yes=1)))
+    assert confirm(NS(editor=owner),'http://127.0.0.1/?token=secret','未保存の変更を破棄しますか？')
+    owner._confirm_close.assert_called_once_with('FRB Forger','未保存の変更を破棄しますか？',owner=owner.dialog_owner.return_value,yes_text='OK',no_text='Cancel')
+    owner._confirm_close.return_value=2;assert not confirm(NS(editor=owner),'url','message')
+
+
+def test_breadcrumb_chevron_offsets_are_scoped_to_files():
+    source=(ROOT/'src/expanded_view.py').read_text(encoding='utf8')
+    tree=ast.parse(source)
+    calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='combo_chevron_icon']
+    assert len(calls)==2
+    for call in calls:
+        assert {k.arg:ast.literal_eval(k.value) for k in call.keywords}=={'offset_x':2,'offset_y':1}
+
+
+@pytest.mark.parametrize('document,title', [(Path('doc.json'),'FRB Forger'),(None,'FRB Launch')])
+def test_web_dialogs_share_launcher_confirmation_and_notice(document,title):
+    owner=NS(dialog_owner=Mock(),_document_path=document,_confirm_close=Mock(return_value=1),_show_notice=Mock())
+    box=NS(StandardButton=NS(Yes=1),Icon=NS(Information=3))
+    confirm=fn('option_settings_window.py','javaScriptConfirm',QMessageBox=box)
+    alert=fn('option_settings_window.py','javaScriptAlert',QMessageBox=box)
+    assert confirm(NS(editor=owner),'secret URL','confirm')
+    owner._confirm_close.assert_called_once_with(title,'confirm',owner=owner.dialog_owner.return_value,yes_text='OK',no_text='Cancel')
+    alert(NS(editor=owner),'secret URL','alert')
+    owner._show_notice.assert_called_once_with(3,title,'alert',owner=owner.dialog_owner.return_value)
+
+
+def test_all_editor_constructors_supply_common_dialog_callbacks():
+    count=0
+    for filename in ('app.py','studio_preview_panel.py'):
+        tree=ast.parse((ROOT/'src'/filename).read_text(encoding='utf8'))
+        for call in ast.walk(tree):
+            if not isinstance(call,ast.Call) or not isinstance(call.func,ast.Name) or call.func.id!='OptionSettingsWindow': continue
+            count+=1
+            kw={k.arg:ast.unparse(k.value) for k in call.keywords}
+            receiver='self' if filename=='app.py' else 'self.launcher'
+            assert kw['confirm_close']==receiver+'.ask_remote_confirmation'
+            assert kw['show_notice']==receiver+'.show_launch_notice'
+    assert count==3

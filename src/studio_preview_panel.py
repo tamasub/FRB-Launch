@@ -14,7 +14,7 @@ import uuid
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal, QEventLoop, QPoint, QSize
+from PySide6.QtCore import Qt, QTimer, Signal, QEventLoop, QPoint, QSize, QRect
 from PySide6.QtWidgets import (QFrame, QWidget, QLabel, QToolButton, QVBoxLayout,
                                QHBoxLayout, QSizePolicy, QStackedWidget, QMessageBox)
 from browser_nav_icons import browser_navigation_icon
@@ -1754,8 +1754,8 @@ class StudioPreviewPanel(QFrame):
         if generic is not None:
             button.setVisible(True)
             button.setEnabled(not generic._close_pending and not generic._close_approved)
-            button.setToolTip('文書を外に出す（編集状態を保持）')
-            self.close_button.setToolTip('文書を閉じる（未保存時は確認）')
+            button.setToolTip('Forgerを外に出す（全タブの編集状態を保持）')
+            self.close_button.setToolTip('Forgerを閉じる（全タブ・未保存時は確認）')
             return
         if button is not None:
             studio_session = (self._target is not None and self._process is not None
@@ -2554,7 +2554,7 @@ class StudioPreviewPanel(QFrame):
         self.title_label.setToolTip(target[0])
 
     def open_generic_document(self, widget):
-        """Seat the ONE existing Qt editor, without native HWND adoption."""
+        """Seat the existing Forger workspace, without native HWND adoption."""
         if self._target is not None and self._process is not None:
             return False
         if widget._close_pending or widget._close_approved:
@@ -2564,16 +2564,19 @@ class StudioPreviewPanel(QFrame):
                 return False
             if self._external_key is not None and not self.auto_release_external_for_switch():
                 return False
-            if widget.isWindow() and widget.isVisible():
-                widget._frb_desktop_geometry = widget.normalGeometry()
+            widget.leave_desktop_shell()
             widget.hide()
             widget.setParent(self.content_stack, Qt.WindowType.Widget)
+            widget.rebind_editor_view()
             widget.setMinimumSize(280, 250)
             self.content_stack.addWidget(widget)
             self._generic_widget = widget
             # Re-docking the same widget must not accumulate callbacks.
             if not getattr(widget, '_frb_dock_destroy_hook', False):
                 widget.destroyed.connect(lambda *_: self._generic_destroyed(widget))
+                signal = getattr(widget, 'active_document_changed', None)
+                if signal is not None:
+                    signal.connect(lambda path: self._generic_title_changed(widget, path))
                 widget._frb_dock_destroy_hook = True
         self.content_stack.setCurrentWidget(widget)
         widget.show()
@@ -2582,6 +2585,11 @@ class StudioPreviewPanel(QFrame):
         self._sync_popout_button()
         widget.view.setFocus()
         return True
+
+    def _generic_title_changed(self, widget, path):
+        if getattr(self, '_generic_widget', None) is widget and path is not None:
+            self.title_label.setText('FRB Forger — ' + path.name)
+            self.title_label.setToolTip(str(path))
 
     def _generic_destroyed(self, widget):
         if getattr(self, '_generic_widget', None) is widget:
@@ -2606,21 +2614,14 @@ class StudioPreviewPanel(QFrame):
         previous = widget._frb_desktop_geometry
         widget.hide()
         self.content_stack.removeWidget(widget)
-        widget.setParent(None, widget._desktop_flags)
-        widget.setMinimumSize(510, 405)
         width = min(max(510, previous.width() if previous else size.width()), screen.width())
         height = min(max(405, previous.height() if previous else size.height()), screen.height())
         x = previous.x() if previous else origin.x()
         y = previous.y() if previous else origin.y()
-        widget.resize(width, height)
-        widget.move(max(screen.left(), min(x, screen.right() - width + 1)),
-                    max(screen.top(), min(y, screen.bottom() - height + 1)))
-        # Automatic switching must not take focus away from the new guest.
-        widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        try:
-            widget.show()
-        finally:
-            widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        geometry = QRect(max(screen.left(), min(x, screen.right() - width + 1)),
+                         max(screen.top(), min(y, screen.bottom() - height + 1)), width, height)
+        # A different, newly-created top-level shell owns the desktop surface.
+        widget.show_desktop(geometry, activate=False)
         self._generic_widget = None
         self.content_stack.setCurrentWidget(self.host)
         self._sync_popout_button()
@@ -2639,9 +2640,7 @@ class StudioPreviewPanel(QFrame):
             launcher.dismiss()
         # Explicit button click: hand keyboard focus to the released window
         # only after Launch has restored its two-column layout.
-        widget.raise_()
-        widget.activateWindow()
-        widget.view.setFocus()
+        widget.activate_desktop()
         return True
 
     def open_options(self, launch_home, state_dir, studio_root):
@@ -2660,7 +2659,9 @@ class StudioPreviewPanel(QFrame):
             from option_settings_window import OptionSettingsWindow
             options = OptionSettingsWindow(launch_home, state_dir,
                                            studio_root=studio_root, parent=self,
-                                           theme=self._theme)
+                                           theme=self._theme,
+                                           confirm_close=self.launcher.ask_remote_confirmation,
+                                           show_notice=self.launcher.show_launch_notice)
             # OptionSettingsWindow is the real dialog implementation. Host it
             # as a plain Qt child; its WebEngine/Node save code is unchanged.
             options.setWindowFlags(Qt.WindowType.Widget)
