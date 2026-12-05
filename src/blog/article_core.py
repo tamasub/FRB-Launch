@@ -39,8 +39,6 @@ def parse_document(snapshot):
     props = yaml.load(m[1], Loader=UniqueLoader)
     if not isinstance(props, dict):
         raise ValueError('Front Matter が不正です')
-    if not props.get('title'):
-        props['title'] = snapshot.get('title')
     if 'qiita.publish' not in (props.get('actions') if isinstance(props.get('actions'),list) else []) and props.get('publish_target') != 'qiita':
         raise ValueError('publish_target: qiita を指定してください（他の投稿先は未対応）')
     if type(props.get('private')) is not bool:
@@ -191,7 +189,8 @@ def prepare(snapshot, config, image_cfg):
     props,body,article_id=parse_document(snapshot)
     roots=image_cfg.get('image_roots',{})
     variables={**image_cfg.get('variables',{}),**roots,**props}
-    title=resolve(scalar(props.get('title')),variables).strip()
+    if not isinstance(props.get('title'),str): raise ValueError('文書プロパティ title を指定してください')
+    title=resolve(props['title'],variables).strip()
     if not title: raise ValueError('タイトルが空です')
     assets={}
     count=0

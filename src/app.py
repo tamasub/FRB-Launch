@@ -15061,6 +15061,10 @@ class Launcher(QWidget):
         # before legacy Studio or VSCode can claim an external ViewDef JSON.
         if step.get('launch_action_type') in ('Open', 'GenericEditor') and not step.get('launch_browser') and not step.get('launch_browser_profile'):
             filename = step.get('launch_target', '')
+            if isinstance(filename, str) and filename.casefold().endswith('.md') and step.get('launch_action_type') == 'Open':
+                from third_column_host_options import markdown_editor
+                if markdown_editor(LAUNCH_HOME) == 'forger':
+                    return view.show_generic_document_preview(filename)
             if isinstance(filename, str) and filename.casefold().endswith('.json') and file_index.generic_editor_json(filename, self.generic_document_root(studio_root)):
                 return view.show_generic_document_preview(filename)
         from registered_editor_preview import registered_editor_preview
@@ -15121,6 +15125,13 @@ class Launcher(QWidget):
                         and isinstance(step.get('launch_target'), str) and step['launch_target'].casefold().endswith('.json')
                         and file_index.generic_editor_json(step['launch_target'], self.generic_document_root(studio_root))):
                     self.queue.append({'launch_action_type': 'GenericEditor', 'launch_target': step['launch_target']})
+                elif (step.get('launch_action_type') == 'Open' and not step.get('launch_browser') and not step.get('launch_browser_profile')
+                        and isinstance(step.get('launch_target'), str) and step['launch_target'].casefold().endswith('.md')):
+                    from third_column_host_options import markdown_editor
+                    if markdown_editor(LAUNCH_HOME) == 'forger':
+                        self.queue.append({'launch_action_type': 'GenericEditor', 'launch_target': step['launch_target']})
+                    else:
+                        self.queue.extend(file_index.route_registered_open_step(step, studio_root))
                 else:
                     self.queue.extend(file_index.route_registered_open_step(step, studio_root))
             # The editor route must inspect the ORIGINAL authored action:
@@ -15178,7 +15189,10 @@ class Launcher(QWidget):
 
     def generic_document_session(self, filename):
         key = os.path.normcase(str(Path(filename).resolve()))
-        return getattr(self, '_forger_workspace', None) if key in getattr(self, '_generic_document_windows', {}) else None
+        sessions = getattr(self, '_generic_document_windows', {})
+        if key in sessions or any(os.path.normcase(str(getattr(s, '_document_path', ''))) == key for s in sessions.values()):
+            return getattr(self, '_forger_workspace', None)
+        return None
 
     def redock_generic_document(self, widget):
         """Explicit return from a live desktop document, never reopen from disk."""
@@ -15207,8 +15221,9 @@ class Launcher(QWidget):
         workspace = getattr(self, '_forger_workspace', None)
         if workspace is not None and (workspace._close_pending or workspace._close_approved):
             raise RuntimeError('文書の終了確認中です。')
-        if key in windows_by_path:
-            workspace.select(key)
+        existing_key = next((k for k,s in windows_by_path.items() if k == key or os.path.normcase(str(getattr(s, '_document_path', ''))) == key), None)
+        if existing_key is not None:
+            workspace.select(existing_key)
             if not dock:
                 self._show_forger_workspace(workspace)
             return workspace
@@ -15228,7 +15243,7 @@ class Launcher(QWidget):
             workspace = ForgerWorkspace(theme=self.color_theme,
                 confirm=self.ask_remote_confirmation, notice=self.show_launch_notice,
                 redock=self.redock_generic_document, open_document=self.open_generic_document,
-                validate_document=lambda f: file_index.generic_editor_json(f, self.generic_document_root(self.expander().values.get('studio_root', ''))),
+                validate_document=lambda f: (Path(f).is_file() and Path(f).suffix.casefold() == '.md') or file_index.generic_editor_json(f, self.generic_document_root(self.expander().values.get('studio_root', ''))),
                 session_closed=lambda k: windows_by_path.pop(k, None),
                 pick_files=self.pick_forger_documents)
         try:

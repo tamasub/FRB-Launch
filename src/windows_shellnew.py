@@ -38,26 +38,27 @@ def suggest_name(directory, base: str, extension: str = '') -> str:
     raise FileExistsError('新しい名前を決定できませんでした')
 
 
-def create_new_item(directory, name, kind):
+def create_new_item(directory, name, kind, *, template=None):
     """Create a folder/text/markdown item atomically; never overwrite existing."""
     directory = Path(directory)
     if not directory.is_dir():
         raise FileNotFoundError('作成先フォルダーが存在しません')
     name = validate_name(name)
-    if kind not in ('folder', 'txt', 'md'):
+    if kind not in ('folder', 'txt', 'md', 'template'):
         raise ValueError('このファイル種類の作成には対応していません')
-    extension = {'folder': '', 'txt': '.txt', 'md': '.md'}[kind]
+    extension = {'folder': '', 'txt': '.txt', 'md': '.md', 'template': '.json'}[kind]
     if extension and not name.lower().endswith(extension):
         name += extension
         validate_name(name)
     if any(entry.name.casefold() == name.casefold() for entry in directory.iterdir()):
         raise FileExistsError(f'同じ名前がすでに存在します: {name}')
+    payload = Path(template).read_bytes() if kind == 'template' else b''
     dest = directory / name
     if kind == 'folder':
         dest.mkdir()  # must fail if created between validation and mkdir
     else:
-        with dest.open('xb'):
-            pass
+        with dest.open('xb') as output:
+            output.write(payload)
     return dest
 
 

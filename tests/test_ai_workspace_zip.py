@@ -32,6 +32,8 @@ def test_default_scope_and_unchanged_source(workspace):
     kept = put(studio, 'components/table_editor/日本語.md', '表の仕様\n')
     put(studio, 'tools/option_settings/tests/keep.mjs')
     put(launch, 'UserConfig/private.json')
+    put(launch, 'templates/forger/Qiita Article Template.json')
+    put(launch, 'defaults/forger/obsolete.json')
     put(launch, 'tools/FRB_Window_Inspector/reports/report.json')
     put(launch, 'src/__pycache__/a.pyc')
     put(launch, 'src/.env')
@@ -50,6 +52,8 @@ def test_default_scope_and_unchanged_source(workspace):
     with ZipFile(target) as z:
         names = set(z.namelist())
         assert z.testzip() is None
+        assert 'FRB_Launch/templates/forger/Qiita Article Template.json' in names
+        assert 'FRB_Launch/defaults/forger/obsolete.json' not in names
         assert {f'FRB_Launch/{p}' for p in REQUIRED_LAUNCH} <= names
         assert {f'FRB_Studio/{p}' for p in REQUIRED_STUDIO} <= names
         assert z.read('FRB_Studio/components/table_editor/日本語.md') == before

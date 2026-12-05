@@ -96,6 +96,8 @@ def selectable(path: Path, rel: str):
     # System-only distribution. Studio's wwwroot/data mirror contains user documents,
     # even though it sits below the public web asset tree.
     lower = rel.casefold()
+    if lower.startswith('defaults/forger/'):
+        return False  # document templates belong to templates/forger
     if lower.startswith(('studio/wwwroot/data/',
                          'studio/wwwroot/images/chat/',
                          'studio/tools/chatgpt-share-export-minimum/output/')):
@@ -130,7 +132,7 @@ def collect_files(launch_dist: Path, studio_runtime: Path, launch_source: Path, 
                 if not approved or (rel.startswith('components/') and any(part in ('tests','examples','__pycache__') for part in Path(rel).parts)):
                     continue
             if key.casefold() not in reserved and selectable(f,key):result[key]=f
-    for folder in ('defs','defaults','scripts','config'):
+    for folder in ('defs','defaults','templates','scripts','config'):
         base=launch_source/folder
         if not base.is_dir():continue
         for f in sorted(base.rglob('*')):

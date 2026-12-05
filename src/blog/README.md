@@ -4,7 +4,7 @@
 
 - `src/blog/`: 唯一の投稿実装。Python依存は requirements.txt。
 - `defaults/forger_actions.json`: 信頼済み共通Action定義（実行パス、事前確認、キャプション、追加プロパティ）。
-- `defaults/forger/Qiita Article Template.json`: 新規記事ひな形。コピーして任意の場所へ保存する。
+- `templates/forger/Qiita Article Template.json`: 新規記事ひな形。コピーして任意の場所へ保存する。
 - `config/blog_publish.json`: 開発環境の設定。配布用標準設定は `defaults/blog_publish.json`（リポジトリパス未設定）。ユーザー設定 `LOCALAPPDATA/FRBLaunch/UserConfig/blog_publish.json` があれば優先。
 - `tests/blog/`: 投稿・Gitテスト。
 

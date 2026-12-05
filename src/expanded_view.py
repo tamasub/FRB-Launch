@@ -44,6 +44,7 @@ from folder_header_preferences import (apply_header_layout, capture_header_layou
                                        header_layout_key, load_header_layout,
                                        save_header_layout)
 from windows_shellnew import discover_shellnew, suggest_name, create_new_item
+from forger_templates import DEFAULT_TEMPLATE, template_root, template_entries, template_label, checked_template
 from folder_favorites import FolderFavorites
 from files_list_search_history import FilesListSearchHistory
 from combo_chevron_icon import combo_chevron_icon
@@ -5205,6 +5206,36 @@ class ExpandedLauncherView(QWidget):
             action.triggered.connect(lambda checked=False, k=kind: QTimer.singleShot(
                 0, lambda p=target_directory: processing_display().run(
                     lambda: self.create_from_lane(k, target_directory=p))))
+        # Same creation/rename route for built-in and installed templates.
+        root = template_root(os.environ.get('FRB_LAUNCH_HOME', Path(__file__).resolve().parents[1]))
+        submenu.addSeparator()
+        def add_template_action(parent, title, path):
+            action = parent.addAction(title)
+            action.setIcon(self.launcher.file_icons.icon(QFileInfo('sample.json')))
+            action.setEnabled(path.is_file())
+            action.triggered.connect(lambda checked=False, t=path: QTimer.singleShot(
+                0, lambda p=target_directory: processing_display().run(
+                    lambda: self.create_from_lane('template', target_directory=p, template=t))))
+        add_template_action(submenu, 'Forger 文書', root / DEFAULT_TEMPLATE)
+        templates = submenu.addMenu('Forger テンプレート')
+        templates.setIcon(context_action_icon('new_category'))
+        def populate(parent, entries):
+            for title, path, children in entries:
+                if children is None:
+                    add_template_action(parent, title, path)
+                else:
+                    child = parent.addMenu(title)
+                    child.setIcon(self.launcher.file_icons.icon(QFileIconProvider.IconType.Folder))
+                    populate(child, children)
+                    style_context_menu(child, self.launcher.color_theme)
+        try:
+            entries = template_entries(root)
+        except OSError:
+            entries = []
+        populate(templates, entries)
+        if not entries:
+            templates.addAction('テンプレートなし').setEnabled(False)
+        style_context_menu(templates, self.launcher.color_theme)
         extras = [entry for entry in discover_shellnew() if entry[0] not in ('.txt', '.md')]
         if extras:
             submenu.addSeparator()
@@ -5276,7 +5307,7 @@ class ExpandedLauncherView(QWidget):
             return item
         return None
 
-    def create_from_lane(self, kind, *, target_directory=None):
+    def create_from_lane(self, kind, *, target_directory=None, template=None):
         """Explorer behavior: create FIRST, then edit its filename in the grid.
 
         Escape cancels the rename, NOT the creation.  The freshly created
@@ -5292,14 +5323,20 @@ class ExpandedLauncherView(QWidget):
             'txt': ('新しいテキスト ドキュメント', '.txt'),
             'md': ('新しいMarkdown文書', '.md'),
         }
-        if kind not in defaults:
+        if kind != 'template' and kind not in defaults:
             self.launcher.error('未対応の新規作成形式です')
             return
-        base, suffix = defaults[kind]
         try:
+            if kind == 'template':
+                root = template_root(os.environ.get('FRB_LAUNCH_HOME', Path(__file__).resolve().parents[1]))
+                template = checked_template(root, template)
+                base, suffix = template_label(template), '.json'
+            else:
+                base, suffix = defaults[kind]
             # No dialog: create a collision-free real filesystem object.
             name = suggest_name(current, base, suffix)
-            created = create_new_item(current, name, kind)
+            created = (create_new_item(current, name, kind, template=template)
+                       if kind == 'template' else create_new_item(current, name, kind))
             if kind == 'folder':
                 self.launcher.notify_folder_mutation(current)
         except (OSError, ValueError) as exc:
@@ -7749,6 +7786,10 @@ class ExpandedLauncherView(QWidget):
                                    ('_browse_file', '_indexed_file', '_file')):
             from file_index import generic_editor_json
             raw = row.get('_browse_file') or row.get('_indexed_file') or row.get('_file')
+            if isinstance(raw, str) and raw.casefold().endswith('.md'):
+                from third_column_host_options import markdown_editor
+                if markdown_editor() == 'forger':
+                    return self.show_generic_document_preview(raw)
             if isinstance(raw, str) and raw.casefold().endswith('.json'):
                 root = self.launcher.expander().values.get('studio_root', '')
                 # Resolve against the same installed Studio as the Node host.

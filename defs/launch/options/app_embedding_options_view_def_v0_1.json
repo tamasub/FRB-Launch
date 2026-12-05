@@ -21,6 +21,30 @@
           "dataPath": "$",
           "fields": [
             {
+              "field": "markdown_editor",
+              "caption": "Markdown（.md）ファイルを開くアプリ",
+              "type": "select",
+              "options": [
+                {
+                  "value": "obsidian",
+                  "label": "Obsidian"
+                },
+                {
+                  "value": "forger",
+                  "label": "FRB Forger"
+                }
+              ],
+              "edit": {
+                "visible": true
+              },
+              "grid": {
+                "visible": false
+              },
+              "search": {
+                "visible": false
+              }
+            },
+            {
               "field": "embed_obsidian",
               "caption": "Obsidian をLaunch内部に表示する",
               "type": "boolean",
@@ -32,6 +56,10 @@
               },
               "search": {
                 "visible": false
+              },
+              "visibleWhen": {
+                "field": "markdown_editor",
+                "equals": "obsidian"
               }
             },
             {

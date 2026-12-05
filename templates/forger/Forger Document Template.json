@@ -2,23 +2,18 @@
   "view_def": {
     "editor": "generic_editor",
     "app": {
-      "name": "FRB Forger — Article Publish",
+      "name": "FRB Forger",
       "version": "0.1"
     },
     "views": [
       {
         "id": "document",
-        "caption": "記事投稿",
+        "caption": "文書",
         "sections": [
           {
             "type": "form",
             "dataPath": "$",
             "fields": [
-              {
-                "field": "title",
-                "caption": "文書名",
-                "type": "text"
-              },
               {
                 "field": "body",
                 "caption": "本文",
@@ -30,6 +25,5 @@
       }
     ]
   },
-  "title": "",
-  "body": "---\ntitle: \"Qiita Article\"\nactions: [\"qiita.publish\"]\ntags: []\nprivate: true\nqiita_id: \"\"\nimage_root: \"%images_Root_FRB_Images%\"\nimage_storage_mode: \"hash\"\n---\n# %title%\n\n\n"
+  "body": "---\ntitle: \"\"\n---\n\n"
 }

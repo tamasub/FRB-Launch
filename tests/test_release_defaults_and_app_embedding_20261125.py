@@ -47,10 +47,11 @@ def test_public_viewdef_and_system_json_agree():
     view = json.loads((ROOT / entry['viewDef']).read_text('utf-8'))
     section = view['views'][0]['sections'][0]
     keys = ['embed_' + app for app in hosts.PUBLIC_APPS]
-    assert [f['field'] for f in section['fields']] == keys
-    assert all(f['type'] == 'boolean' and f['edit']['visible'] for f in section['fields'])
+    assert [f['field'] for f in section['fields']] == ['markdown_editor', *keys]
+    assert section['fields'][1]['visibleWhen'] == {'field':'markdown_editor','equals':'obsidian'}
+    assert all(f['type'] == 'boolean' and f['edit']['visible'] for f in section['fields'][1:])
     assert '再起動' in section['caption']
-    assert json.loads((ROOT / 'config' / entry['dataFile']).read_text('utf-8')) == dict.fromkeys(keys, True)
+    assert json.loads((ROOT / 'config' / entry['dataFile']).read_text('utf-8')) == {'markdown_editor':'obsidian', **dict.fromkeys(keys, True)}
     assert 'ensure_app_embedding_user_options(state_dir)' in (ROOT / 'src/option_settings_window.py').read_text('utf-8')
     assert 'initialize_app_embedding_runtime(LAUNCH_HOME)' in (ROOT / 'src/app.py').read_text('utf-8')
 
@@ -171,3 +172,14 @@ def test_missing_or_unsafe_defaults_block_release_no_fallback(release, name, fai
     with pytest.raises(ValueError, match='配布用標準設定'):
         build(release)
     assert not release.output.exists()
+
+
+def test_markdown_editor_option_keeps_legacy_and_restart(state):
+    assert hosts.markdown_editor(ROOT) == 'obsidian'
+    user = hosts.ensure_app_embedding_user_options(state)
+    hosts.initialize_app_embedding_runtime(ROOT)
+    write_json(user, {'markdown_editor':'forger','embed_obsidian':False})
+    assert hosts.markdown_editor(ROOT) == 'obsidian'
+    hosts.initialize_app_embedding_runtime(ROOT)
+    assert hosts.markdown_editor(ROOT) == 'forger'
+    assert not hosts.embedded_editor_enabled(ROOT, 'obsidian')

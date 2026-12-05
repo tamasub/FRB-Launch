@@ -452,6 +452,13 @@ def resolve_json_view_def(path, studio_root):
             document = json.load(stream)
         if not isinstance(document, dict):
             return False
+        if 'view_def_id' in document:
+            ref_id = document['view_def_id']
+            registry = document.get('view_defs')
+            if not isinstance(ref_id, str) or not ref_id.strip() or ref_id in ('__proto__', 'prototype', 'constructor') or not isinstance(registry, dict):
+                return False
+            ref = registry.get(ref_id)
+            return ref if isinstance(ref, dict) and ref.get('editor') == 'generic_editor' else False
         ref = document.get('view_def')
         if isinstance(ref, dict):
             return ref

@@ -71,3 +71,15 @@ def test_files_list_preview_intercepts_inline_document_before_native_shell(tmp_p
         assert env['preview_bookmark_from_list'](view,row) is True
         assert calls[-1]==str(doc)
     assert len(calls)==3
+
+
+def test_id_viewdef_routes_without_studio_root(tmp_path):
+    doc=tmp_path/'横からつまめ.json'
+    data={'view_def_id':'box','view_defs':{'box':{'editor':'generic_editor'}}}
+    doc.write_text(json.dumps(data),encoding='utf8')
+    assert generic_editor_json(doc,'') and studio_managed_json(doc,'')
+    assert launch_steps(doc,'')==[{'launch_action_type':'GenericEditor','launch_target':str(doc)}]
+    for bad in ('missing','__proto__',None,{},''):
+        # Explicit invalid ID must never silently use an inline legacy definition.
+        doc.write_text(json.dumps({**data,'view_def_id':bad,'view_def':{'editor':'generic_editor'}}),encoding='utf8')
+        assert not generic_editor_json(doc,'') and not studio_managed_json(doc,'')

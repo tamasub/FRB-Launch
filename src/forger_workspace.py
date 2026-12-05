@@ -100,6 +100,7 @@ class _Surface:
         self.layout.addLayout(footer)
         self.shortcuts = []
         for key, callback in [('Ctrl+S', workspace.request_save),
+                              ('Ctrl+F', workspace.request_find),
                               ('Ctrl+Tab', lambda: workspace.step(1)),
                               ('Ctrl+Shift+Tab', lambda: workspace.step(-1))]:
             shortcut = QShortcut(QKeySequence(key), owner)
@@ -177,6 +178,7 @@ QToolButton#forgerTabClose:hover {{background:#a0b6aa;border-radius:3px;}}''')
             for i, (key, session) in enumerate(sessions.items()):
                 text = session._document_path.name + (' ●' if dirty.get(key) else '')
                 if tabs.tabText(i) != text: tabs.setTabText(i, text)
+                tabs.setTabToolTip(i, str(session._document_path))
                 button = tabs.tabButton(i, QTabBar.ButtonPosition.RightSide)
                 if button:
                     close = button.findChild(QToolButton, 'forgerTabClose')
@@ -322,17 +324,22 @@ class ForgerWorkspace(QWidget):
         if not self._close_pending and self.active_key in self.sessions:
             self.sessions[self.active_key].request_save()
 
+    def request_find(self):
+        if not self._close_pending and self.active_key in self.sessions:
+            self.sessions[self.active_key]._page.runJavaScript(
+                'window.frbEditorFind ? window.frbEditorFind() : false')
+
     def choose_files(self):
         if self._close_pending or self._close_approved:
             return
         path = self._document_path
         picker = self._pick_files or QFileDialog.getOpenFileNames
         selected, _ = picker(self.dialog_owner(), 'Forger文書を開く',
-                             str(path.parent if path else Path.home()), 'Forger DataJSON (*.json)')
+                             str(path.parent if path else Path.home()), 'Forger文書 (*.json *.md)')
         for filename in selected:
             try:
                 if not self._validate_document(filename):
-                    raise ValueError('Forger用のViewDefを持つJSONではありません。')
+                    raise ValueError('Forger用JSONまたはMarkdownではありません。')
                 self._open_document(filename, dock=not self.is_desktop())
             except Exception as exc:
                 self._notice(QMessageBox.Icon.Warning, 'FRB Forger', f'{Path(filename).name}: {exc}', owner=self.dialog_owner())

@@ -1,0 +1,258 @@
+{
+  "view_def_id": "treasure_box",
+  "data_sources": [
+    {
+      "caption": "Qiita記事一覧",
+      "url": "https://qiita.com/api/v2/users/tamasub/items",
+      "data_type": "qiita_articles",
+      "output_template": "- [%title%](%url%)",
+      "view_def_id": "data_source",
+      "columns": [
+        {
+          "view_def_id": "explorer_column",
+          "field": "title",
+          "caption": "タイトル",
+          "width": 600,
+          "type": "text"
+        },
+        {
+          "view_def_id": "explorer_column",
+          "field": "created_at",
+          "caption": "投稿日・時刻",
+          "width": 150,
+          "type": "datetime"
+        },
+        {
+          "view_def_id": "explorer_column",
+          "field": "updated_at",
+          "caption": "更新日・時刻",
+          "width": 150,
+          "type": "datetime"
+        },
+        {
+          "view_def_id": "explorer_column",
+          "field": "page_views_count",
+          "caption": "閲覧数",
+          "width": 80,
+          "type": "number"
+        }
+      ],
+      "sort": {
+        "field": "created_at",
+        "direction": "desc"
+      }
+    }
+  ],
+  "view_defs": {
+    "treasure_box": {
+      "editor": "generic_editor",
+      "app": {
+        "name": "FRB Treasure Box Explorer",
+        "version": "0.3"
+      },
+      "views": [
+        {
+          "id": "main",
+          "caption": "FRB Treasure Box",
+          "sections": [
+            {
+              "type": "form",
+              "dataPath": "$",
+              "fields": [
+                {
+                  "field": "data_sources",
+                  "caption": "データ探索先",
+                  "type": "objectArray",
+                  "columns": [
+                    {
+                      "field": "caption",
+                      "caption": "名称"
+                    },
+                    {
+                      "field": "data_type",
+                      "caption": "Data Type"
+                    },
+                    {
+                      "field": "url",
+                      "caption": "URL / Path"
+                    },
+                    {
+                      "field": "output_template",
+                      "caption": "Output Template"
+                    }
+                  ],
+                  "new_item": {
+                    "caption": "",
+                    "url": "",
+                    "data_type": "qiita_articles",
+                    "output_template": "- [%title%](%url%)",
+                    "view_def_id": "data_source",
+                    "columns": [],
+                    "sort": {
+                      "field": "",
+                      "direction": "desc"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "data_source": {
+      "editor": "generic_editor",
+      "app": {
+        "name": "Data Source",
+        "version": "0.3"
+      },
+      "views": [
+        {
+          "id": "main",
+          "caption": "Data Source",
+          "sections": [
+            {
+              "type": "form",
+              "dataPath": "$",
+              "fields": [
+                {
+                  "field": "caption",
+                  "caption": "名称",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "url",
+                  "caption": "URL / Path",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "data_type",
+                  "caption": "Data Type",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "output_template",
+                  "caption": "Output Template",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "columns",
+                  "caption": "探索グリッド表示列",
+                  "type": "objectArray",
+                  "columns": [
+                    {
+                      "field": "field",
+                      "caption": "項目"
+                    },
+                    {
+                      "field": "caption",
+                      "caption": "表示名"
+                    },
+                    {
+                      "field": "width",
+                      "caption": "幅"
+                    },
+                    {
+                      "field": "type",
+                      "caption": "型"
+                    }
+                  ],
+                  "new_item": {
+                    "view_def_id": "explorer_column",
+                    "field": "",
+                    "caption": "",
+                    "width": 150,
+                    "type": "text"
+                  }
+                },
+                {
+                  "field": "sort.field",
+                  "caption": "初期ソート項目",
+                  "type": "text"
+                },
+                {
+                  "field": "sort.direction",
+                  "caption": "初期ソート方向",
+                  "type": "select",
+                  "options": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "explorer_column": {
+      "editor": "generic_editor",
+      "app": {
+        "name": "Explorer Column",
+        "version": "0.3"
+      },
+      "views": [
+        {
+          "id": "main",
+          "caption": "探索グリッド表示列",
+          "sections": [
+            {
+              "type": "form",
+              "dataPath": "$",
+              "fields": [
+                {
+                  "field": "field",
+                  "caption": "項目",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "caption",
+                  "caption": "表示名",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "width",
+                  "caption": "幅",
+                  "type": "number",
+                  "edit": {
+                    "min": 60,
+                    "max": 1600
+                  }
+                },
+                {
+                  "field": "type",
+                  "caption": "型",
+                  "type": "select",
+                  "options": [
+                    "text",
+                    "number",
+                    "datetime",
+                    "boolean"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

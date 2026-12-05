@@ -38,6 +38,10 @@ def _release_fixture(tmp_path):
     (source / 'defaults').mkdir(parents=True, exist_ok=True)
     for name in ('git_commit_options.json', 'file_index_options.json'):
         shutil.copy2(ROOT / 'defaults' / name, source / 'defaults' / name)
+    (source / 'templates/forger').mkdir(parents=True)
+    (source / 'templates/forger/Qiita Article Template.json').write_text('{}')
+    (source / 'defaults/forger').mkdir()
+    (source / 'defaults/forger/obsolete.json').write_text('{}')
     (source / 'README.md').write_text('# Launch README\n', encoding='utf-8')
     (source / 'README_Vector_v0.9.11.txt').write_text('ベクター向け説明\n', encoding='utf-8')
     (source / 'ReadMe_INSTALL.TXT').write_text('Install instructions\n', encoding='utf-8')
@@ -59,6 +63,8 @@ def test_root_readmes_are_in_update_and_portable_at_top_level(tmp_path):
     build(args)
     manifest = validate_zip(args.output, expected_version=args.version)
     expected = ('README.md', 'README_Vector_v0.9.11.txt', 'ReadMe_INSTALL.TXT')
+    assert 'templates/forger/Qiita Article Template.json' in manifest['files']
+    assert 'defaults/forger/obsolete.json' not in manifest['files']
     for name in expected:
         assert name in manifest['files']
     for name in ('notes.txt', 'README_backup.zip', 'docs/README_NOT_ROOT.md'):
@@ -74,6 +80,8 @@ def test_root_readmes_are_in_update_and_portable_at_top_level(tmp_path):
     with zipfile.ZipFile(portable) as archive:
         for name in expected:
             assert archive.read('FRBLaunch/' + name) == (args.launch_source / name).read_bytes()
+        assert 'FRBLaunch/templates/forger/Qiita Article Template.json' in archive.namelist()
+        assert 'FRBLaunch/defaults/forger/obsolete.json' not in archive.namelist()
         assert 'FRBLaunch/README_backup.zip' not in archive.namelist()
         assert 'FRBLaunch/docs/README_NOT_ROOT.md' not in archive.namelist()
 

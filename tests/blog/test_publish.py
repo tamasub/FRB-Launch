@@ -76,6 +76,11 @@ class TestPublisher(unittest.TestCase):
         self.assertTrue(upgrade(target));updated=json.loads(target.read_text(encoding='utf8'))
         self.assertIn('actions: ["qiita.publish"]',updated['body']);self.assertIn(self.img(),updated['body']);self.assertIn('a'*20,updated['body']);self.assertNotIn('publish_target:',updated['body']);self.assertEqual(updated['title'],doc['title']);self.assertEqual(updated['view_def']['actions'],[]);self.assertEqual(target.with_name(target.name+'.before-production.bak').read_bytes(),original)
         self.assertFalse(upgrade(target))
+    def test_title_is_document_property_only(self):
+        doc=self.snap();doc['body']=doc['body'].replace('title: "FRB / Test"\n','')
+        with self.assertRaisesRegex(ValueError,'title'):prepare(doc,self.cfg,self.ic)
+        doc=self.snap();doc['body']=doc['body'].replace('title: "FRB / Test"','title: ""')
+        with self.assertRaisesRegex(ValueError,'タイトルが空'):prepare(doc,self.cfg,self.ic)
     def test_credentials_precedence(self): self.assertEqual(self.q.token,'fake-test-token')
     def test_hash_dedup_width_and_code(self):
         doc=self.snap(self.img(width='32')+'\n\n'+self.img('two.png')+'\n\n```md\n'+self.img()+'\n%title%\n```\n\n`%title%`\n\n%title%');old=json.dumps(doc)

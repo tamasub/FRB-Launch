@@ -1,4 +1,5 @@
 {
+  "markdown_editor": "obsidian",
   "embed_obsidian": true,
   "embed_vscode": true,
   "embed_sakura": true

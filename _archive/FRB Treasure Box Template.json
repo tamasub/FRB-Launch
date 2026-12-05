@@ -1,0 +1,113 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Treasure Box",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "main",
+        "caption": "FRB Treasure Box",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "data_sources",
+                "caption": "データ探索先",
+                "type": "objectArray",
+                "columns": [
+                  {
+                    "field": "caption",
+                    "caption": "名称"
+                  },
+                  {
+                    "field": "data_type",
+                    "caption": "Data Type"
+                  },
+                  {
+                    "field": "url",
+                    "caption": "URL / Path"
+                  },
+                  {
+                    "field": "output_template",
+                    "caption": "Output Template"
+                  }
+                ],
+                "item_view_def": {
+                  "editor": "generic_editor",
+                  "app": {
+                    "name": "Data Source",
+                    "version": "0.1"
+                  },
+                  "views": [
+                    {
+                      "id": "main",
+                      "caption": "Data Source",
+                      "sections": [
+                        {
+                          "type": "form",
+                          "dataPath": "$",
+                          "fields": [
+                            {
+                              "field": "caption",
+                              "caption": "名称",
+                              "type": "text",
+                              "edit": {
+                                "required": true
+                              }
+                            },
+                            {
+                              "field": "url",
+                              "caption": "URL / Path",
+                              "type": "text",
+                              "edit": {
+                                "required": true
+                              }
+                            },
+                            {
+                              "field": "data_type",
+                              "caption": "Data Type",
+                              "type": "text",
+                              "edit": {
+                                "required": true
+                              }
+                            },
+                            {
+                              "field": "output_template",
+                              "caption": "Output Template",
+                              "type": "text",
+                              "edit": {
+                                "required": true
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "new_item": {
+                  "caption": "",
+                  "url": "",
+                  "data_type": "qiita_articles",
+                  "output_template": "- [%title%](%url%)"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "data_sources": [
+    {
+      "caption": "Qiita記事一覧",
+      "url": "https://qiita.com/api/v2/users/tamasub/items",
+      "data_type": "qiita_articles",
+      "output_template": "- [%title%](%url%)"
+    }
+  ]
+}

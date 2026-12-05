@@ -9,7 +9,7 @@ import stat
 from zipfile import ZipFile, ZIP_DEFLATED
 
 # Select by responsibility, not by a blanket recursive copy of FRB_Apps.
-LAUNCH_DIRS = ('src', 'scripts', 'tests', 'defs', 'defaults', 'config', 'assets', 'examples', 'tools')
+LAUNCH_DIRS = ('src', 'scripts', 'tests', 'defs', 'defaults', 'templates', 'config', 'assets', 'examples', 'tools')
 LAUNCH_ROOT_SUFFIXES = {'.py', '.ps1', '.bat', '.cmd', '.spec', '.ini', '.md', '.txt', '.png', '.ico'}
 STUDIO_COMPONENT_PATHS = (
     'components', 'defs', 'fielddefs',
@@ -69,6 +69,8 @@ def _is_link(path: Path) -> bool:
 
 def _excluded(rel: Path, *, with_mermaid: bool) -> bool:
     parts = tuple(p.casefold() for p in rel.parts)
+    if parts[:2] == ('defaults', 'forger'):
+        return True  # obsolete document-template location
     if any(p in SKIP_DIRS or p.startswith(('.venv_backup_', '.venv_failed_')) for p in parts):
         return True
     if not with_mermaid and parts[:4] == ('wwwroot', 'js', 'lib', 'mermaid'):

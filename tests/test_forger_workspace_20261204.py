@@ -153,3 +153,13 @@ def test_external_workspace_receives_new_file_without_creating_dock():
     view=NS(launcher=launch)
     assert func('show_generic_document_preview','expanded_view.py')(view,'別記事.json')
     launch.open_generic_document.assert_called_once_with('別記事.json',dock=False)
+
+
+def test_find_shortcut_only_targets_active_document():
+    w,a,b,c=workspace()
+    func('request_find')(w)
+    b._page.runJavaScript.assert_called_once_with('window.frbEditorFind ? window.frbEditorFind() : false')
+    a._page.runJavaScript.assert_not_called();c._page.runJavaScript.assert_not_called()
+    w._close_pending=True
+    func('request_find')(w)
+    assert b._page.runJavaScript.call_count==1

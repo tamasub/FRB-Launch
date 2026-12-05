@@ -657,6 +657,29 @@ class OptionSettingsWindow(QDialog):
             line,self._stdout=self._stdout.split('\n',1)
             try:
                 ready=json.loads(line)
+                event=ready.get('trace') if isinstance(ready,dict) else None
+                trace_fields={
+                    'treasure.box.loaded': ('path',), 'treasure.box.error': ('path',),
+                    'treasure.qiita.request': ('url','authenticated'),
+                    'treasure.qiita.response': ('status','page'),
+                    'treasure.qiita.complete': ('count',), 'treasure.qiita.error': ('kind',),
+                }
+                if event == 'document.import.saved' and self._document_path and self._document_path.suffix.casefold() in ('.md', '.json'):
+                    target = self._document_path.with_suffix('.json' if self._document_path.suffix.casefold() == '.md' else '.md')
+                    if ready.get('path') == str(target):
+                        self._document_path = target
+                        self.label.setText(str(target))
+                        if self._workspace_owner is not None:
+                            self._workspace_owner._sync()
+                            if self._workspace_owner._document_path == target:
+                                self._workspace_owner.active_document_changed.emit(target)
+                        else:
+                            self.setWindowTitle(target.name + ' — FRB Forger')
+                    continue
+                if event in trace_fields:
+                    if self._forge_trace:
+                        self._forge_trace(event, **{k:ready[k] for k in trace_fields[event] if k in ready})
+                    continue
                 port,token=int(ready['port']),ready['token']
             except (ValueError,KeyError,TypeError):
                 continue
