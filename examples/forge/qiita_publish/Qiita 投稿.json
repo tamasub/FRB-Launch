@@ -1,0 +1,42 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger — Article Publish",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "記事投稿",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "文書名",
+                "type": "text"
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "publish",
+        "caption": "投稿",
+        "script": "./publish.py"
+      }
+    ]
+  },
+  "title": "Qiita 投稿実験",
+  "body": "---\ntitle: \"FRB Forger — Qiita 投稿実験\"\npublish_target: \"qiita\"\ntags: [\"Markdown\", \"FRB\"]\nprivate: true\nqiita_id: \"\"\nimage_root: \"%images_Root_1%\"\nimage_storage_id: \"%title%\"\n---\n\n# %title%\n\nFRB Forgerから、Qiita APIを使って投稿する実験です。\n\n画像の貼り付けはこの下に行ってください。\n![画像](%image_root%/%image_storage_id%/20261205041944596_585a4256-6edb-4f12-bced-e9668b370e7a.png)\n\n\n\nうぃーーーー！！（笑）\n"
+}

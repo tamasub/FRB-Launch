@@ -1,0 +1,9 @@
+{
+  "qiita_credentials": "",
+  "forger_image_config": "",
+  "github": {
+    "owner": "tamasub364@gmail.com",
+    "repo": "FRB_Images",
+    "branch": "main"
+  }
+}
