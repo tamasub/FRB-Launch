@@ -1,0 +1,35 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger — Article Publish",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "記事投稿",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "文書名",
+                "type": "text"
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "title": "",
+  "body": "---\ntitle: \"Qiita Article\"\nactions: [\"qiita.publish\"]\ntags: [\"FRB\"]\nprivate: true\nqiita_id: \"8e3739f16b83deb16448\"\nimage_root: \"%images_Root_FRB_Images%\"\nimage_storage_mode: \"hash\"\n---\n# %title%\n\n%images_Root_FRB_Images%\n\n\n![画像](%image_root%/23/ce/23cea705fbafd41e2b5fc924f98839a0da859c38fcb1beb0fbeb3b656bd29161.png)\n\n\n"
+}

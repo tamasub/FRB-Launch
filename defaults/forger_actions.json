@@ -1,0 +1,29 @@
+{
+  "actions": {
+    "qiita.publish": {
+      "caption": "Qiita投稿",
+      "caption_rules": [
+        {
+          "property": "qiita_id",
+          "condition": "not_empty",
+          "caption": "Qiita記事更新"
+        }
+      ],
+      "script": "src/blog/publish.py",
+      "preflight": true,
+      "propertyDefinitions": [
+        {
+          "key": "qiita_id",
+          "type": "text",
+          "editor": "text"
+        },
+        {
+          "key": "private",
+          "type": "boolean",
+          "editor": "checkbox",
+          "defaultValue": true
+        }
+      ]
+    }
+  }
+}

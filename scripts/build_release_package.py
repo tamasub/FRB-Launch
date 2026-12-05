@@ -137,6 +137,19 @@ def collect_files(launch_dist: Path, studio_runtime: Path, launch_source: Path, 
             if not f.is_file():continue
             key=f.relative_to(launch_source).as_posix()
             if key.casefold() not in reserved and selectable(f,key):result[key]=f
+    # External Action runtime is executed by the user's Python, not the frozen GUI.
+    # Reuse the existing common modules, never duplicate their implementations.
+    blog_root=launch_source/'src/blog'
+    if blog_root.is_dir():
+        for f in [*blog_root.glob('*.py'),blog_root/'requirements.txt',blog_root/'README.md',
+                  *(launch_source/'src'/n for n in ('context_menu_actions.py','process_runner.py','log_manager.py','filesystem_visibility.py','forge_git_contract.py'))]:
+            if not f.is_file():raise ValueError('ブログ実行資産が不足しています: '+str(f))
+            key=f.relative_to(launch_source).as_posix()
+            if selectable(f,key):result[key]=f
+        # A distributed installation never inherits the developer's local repository/credentials paths.
+        standard_blog=launch_source/'defaults/blog_publish.json'
+        if not standard_blog.is_file():raise ValueError('ブログ標準設定がありません')
+        result['config/blog_publish.json']=standard_blog
     result.update(standard_configs)
     # Include only README files at the Launch source root (case-insensitive),
     # e.g. README.md and README_Vector_v0.9.11.txt.  Both the portable and

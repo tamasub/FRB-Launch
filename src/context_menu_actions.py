@@ -157,9 +157,20 @@ def is_downloads_zip(path):
     return path.suffix.casefold() == '.zip' and is_downloads_directory(path.parent)
 
 
+def git_repository_env():
+    """Keep the selected repository explicit even with inherited Git variables."""
+    env=os.environ.copy()
+    for key in ('GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY',
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_NAMESPACE','GIT_PREFIX','GIT_CONFIG',
+                'GIT_CONFIG_COUNT','GIT_CONFIG_PARAMETERS'):
+        env.pop(key,None)
+    env.update(GIT_TERMINAL_PROMPT='0',GCM_INTERACTIVE='Never',GIT_OPTIONAL_LOCKS='0')
+    return env
+
+
 def _git(repo, *arguments, timeout=30):
     result = run_internal_process(['git', *arguments], cwd=str(repo),
-                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=git_repository_env())
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()
         raise RuntimeError(f'Git {" ".join(arguments[:2])} 失敗: {detail or result.returncode}')
@@ -226,7 +237,7 @@ def selected_git_commit_options(options, repository_id):
     }
 
 
-def git_commit_preview(options):
+def git_commit_preview(options, *, allow_empty=False):
     """Validate repo and preview the actual tracked/untracked change set."""
     if not options['enabled']:
         raise ValueError('Gitコミット機能は設定で無効になっています')
@@ -242,13 +253,13 @@ def git_commit_preview(options):
     status = _git(repository, '-c', 'core.quotepath=false', 'status', '--porcelain',
                   f'--untracked-files={untracked_mode}')
     lines = [line for line in status.splitlines() if line.strip()]
-    if not lines:
+    if not lines and not allow_empty:
         raise ValueError('コミット対象の変更がありません（未追跡ファイルは対象外）')
     return {'repository': repository, 'changes': lines,
             'include_untracked': options.get('include_untracked', False)}
 
 
-def commit_tracked_changes(repository, message, include_untracked=False):
+def commit_tracked_changes(repository, message, include_untracked=False, *, allow_empty=False, before_commit=None):
     """Commit repository changes; selected filename is only the message."""
     if not isinstance(message, str) or not message.strip() or '\n' in message or '\r' in message:
         raise ValueError('コミットメッセージを1行で入力してください')
@@ -259,11 +270,13 @@ def commit_tracked_changes(repository, message, include_untracked=False):
         raise ValueError('リポジトリのルートではありません')
     _git(repository, 'add', '-A' if include_untracked else '-u', timeout=60)
     status = run_internal_process(['git', 'diff', '--cached', '--quiet'], cwd=str(repository),
-                            capture_output=True, text=True, errors='replace', timeout=30)
+                            capture_output=True, text=True, errors='replace', timeout=30, env=git_repository_env())
     if status.returncode == 0:
+        if allow_empty: return ''
         raise ValueError('ステージングされた変更はありません')
     if status.returncode != 1:
         raise RuntimeError('ステージ差分の確認に失敗しました: ' + status.stderr.strip())
+    if before_commit is not None: before_commit()
     _git(repository, 'commit', '-m', message.strip(), timeout=120)
     return _git(repository, 'log', '-1', '--format=%h %s').strip()
 

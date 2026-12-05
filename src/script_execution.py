@@ -97,6 +97,7 @@ class ScriptResult:
     message: str = ''
     detail: str = ''
     source: str = 'FRB Launch'
+    property_updates: dict | None = None
 
     @property
     def success(self):
@@ -130,6 +131,7 @@ def execute_script(path, log_dir, *, arguments=(), result_path=None,
                                                  on_line=consume)
         returncode = result.returncode
         message = detail = ''
+        property_updates = None
         if result_path is not None and Path(result_path).exists():
             with Path(result_path).open('rb') as fp:
                 raw = fp.read(1024*1024 + 1)
@@ -142,8 +144,13 @@ def execute_script(path, log_dir, *, arguments=(), result_path=None,
                 if not isinstance(payload.get(key, ''), str):
                     raise ValueError('Result JSON の message / detail は文字列です')
             message, detail = payload.get('message', ''), payload.get('detail', '')
+            property_updates = payload.get('property_updates')
+            if property_updates is not None:
+                import re
+                if not isinstance(property_updates,dict) or any(not re.fullmatch(r'[\w-]+',k,re.ASCII) or k in ('__proto__','constructor','prototype') or not isinstance(v,str) for k,v in property_updates.items()):
+                    raise ValueError('Result JSON の property_updates は文字列プロパティの辞書です')
         return ScriptResult(path, result.returncode, time.monotonic() - start, log_path,
-                            message=message, detail=detail, source=source)
+                            message=message, detail=detail, source=source, property_updates=property_updates)
     except Exception as exc:
         return ScriptResult(path, returncode, time.monotonic() - start, log_path,
                             f'{type(exc).__name__}: {exc}', source=source)

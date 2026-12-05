@@ -28,6 +28,7 @@ class FilesOperationProgress(QDialog):
         self._spinner_index = 0
         self.heading = QLabel(f'{self._spinner_frames[0]}  {self._verb}しています…', self)
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
+        self.heading.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.heading.setStyleSheet('font-size:14px;font-weight:600;')
         layout.addWidget(self.heading)
         colors = theme_palette(getattr(parent, 'color_theme', 'light'))
@@ -63,11 +64,19 @@ class FilesOperationProgress(QDialog):
 
     def configure_modeless(self):
         """Background jobs use the same renderer, without blocking other work."""
+        self._modeless_colors = theme_palette(getattr(self.parent(), 'color_theme', 'light'))
         self.setParent(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
                        Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setWindowModality(Qt.WindowModality.NonModal)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setMinimumWidth(0)
         self.setFixedWidth(350)
+        self.setStyleSheet(self.styleSheet()+'QDialog {background:transparent;} QLabel {background:transparent;}')
+        self.layout().setContentsMargins(14, 10, 14, 10)
+        self.layout().setSpacing(6)
+        self.heading.setMinimumHeight(26)
+        self.heading.setWordWrap(True)
         self._modeless = True
         self.adjustSize()
         self._position_modeless()
@@ -78,7 +87,15 @@ class FilesOperationProgress(QDialog):
             self._position_modeless()
 
     def paintEvent(self, event):
-        super().paintEvent(event)
+        if getattr(self, '_modeless', False):
+            from PySide6.QtGui import QPainter, QColor, QPen
+            from PySide6.QtCore import QRectF
+            painter=QPainter(self);painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor(self._modeless_colors['panel_border']),2))
+            painter.setBrush(QColor(self._modeless_colors['panel']))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),12,12);painter.end()
+        else:
+            super().paintEvent(event)
         trace = getattr(self, '_diagnostic_trace', None)
         if trace and not getattr(self, '_diagnostic_painted', False):
             self._diagnostic_painted = True

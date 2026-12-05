@@ -1,9 +1,10 @@
 {
   "qiita_credentials": "",
   "forger_image_config": "",
-  "github": {
-    "owner": "tamasub364@gmail.com",
-    "repo": "FRB_Images",
+  "image_publish": {
+    "repository_path": "F:/FRB",
+    "image_directory": "FRB_Images",
+    "remote": "origin",
     "branch": "main"
   }
 }

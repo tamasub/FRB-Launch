@@ -1,0 +1,66 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger — Article Publish",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "記事投稿",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "文書名",
+                "type": "text"
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor",
+                "propertyDefinitions": [
+                  {
+                    "key": "qiita_id",
+                    "type": "text",
+                    "editor": "text"
+                  },
+                  {
+                    "key": "publish_target",
+                    "type": "text",
+                    "editor": "text"
+                  },
+                  {
+                    "key": "private",
+                    "type": "boolean",
+                    "editor": "checkbox"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "publish",
+        "caption": "投稿",
+        "script": "./publish.py",
+        "caption_rules": [
+          {
+            "property": "qiita_id",
+            "condition": "not_empty",
+            "caption": "記事更新"
+          }
+        ]
+      }
+    ]
+  },
+  "title": "Qiita 投稿実験",
+  "body": "---\ntitle: \"FRB Forger — Qiita 投稿実験\"\npublish_target: \"qiita\"\ntags: [\"Markdown\", \"FRB\"]\nprivate: true\nqiita_id: \"\"\nimage_root: \"%images_Root_FRB_Images%\"\nimage_storage_id: \"%title%\"\n---\n\nFRB Forgerから、Qiita APIを使って投稿する実験です。\n\n画像の貼り付けはこの下に行ってください。\n"
+}

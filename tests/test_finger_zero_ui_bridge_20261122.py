@@ -31,6 +31,10 @@ class QDialog(QWidget):
     pass
 
 
+class QMenu(QWidget):
+    pass
+
+
 class Event:
     def __init__(self, kind, key, *, vk=0, modifiers=0, repeat=False):
         self.kind, self.k, self.vk = kind, key, vk
@@ -52,10 +56,10 @@ def make_bridge():
     toggles = []
     qt = NS(Key=NS(Key_Return=1001, Key_Tab=1002, Key_Backtab=1003, Key_Escape=1004, Key_Home=1005, Key_End=1006), KeyboardModifier=NS(NoModifier=0, ShiftModifier=0x02000000))
     qevent = NS(Type=NS(KeyPress=10, KeyRelease=11))
-    fake_app = NS(sendEvent=lambda target, event: sent.append((target, event)))
+    fake_app = NS(sendEvent=lambda target, event: sent.append((target, event)),focusWidget=lambda:None,activePopupWidget=lambda:None)
     bridge = extract('_finger_zero_keyboard', {
         'QEvent': qevent, 'Qt': qt, 'QApplication': fake_app,
-        'QWidget': QWidget, 'QDialog': QDialog,
+        'QWidget': QWidget, 'QDialog': QDialog, 'QMenu': QMenu,
         'finger_zero_action': finger_zero_action,
         'QKeyEvent': lambda kind, key, mods: NS(kind=kind, key=key, mods=mods),
     })
@@ -67,7 +71,7 @@ def make_bridge():
 
 def test_numpad_zero_reuses_enter_routing_once():
     fn, owner, sent, toggles, qt, types = make_bridge()
-    view = QWidget(QWidget(None))
+    view = QMenu(QWidget(None))
     event = Event(types.Type.KeyPress, 0x30, vk=0x60)
     assert fn(owner, view, event) and event.accepted
     assert len(sent) == 1 and sent[0][0] is view
@@ -78,6 +82,14 @@ def test_numpad_zero_reuses_enter_routing_once():
     assert len(sent) == 1, 'Key release cannot execute a second time'
     repeat = Event(types.Type.KeyPress, 0x30, vk=0x60, repeat=True)
     assert fn(owner, view, repeat) and len(sent) == 1
+
+
+def test_zero_remains_numeric_outside_menus():
+    fn, owner, sent, _, _, types = make_bridge()
+    for widget in (QWidget(QDialog(None)), QWidget(QWidget(None))):
+        event=Event(types.Type.KeyPress,0x30,vk=0x60)
+        assert not fn(owner,widget,event) and not event.accepted
+    assert not sent
 
 
 def test_one_keeps_digit_in_dialog_and_files_focus_ring():

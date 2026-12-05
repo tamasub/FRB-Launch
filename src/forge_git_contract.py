@@ -15,3 +15,10 @@ def commit_inputs(data, options):
     if '\n' in message or '\r' in message:
         raise ValueError('コミットメッセージを1行で入力してください')
     return selected, message
+
+
+def git_confirmation_sections(repository, message, changes, *, caption='変更対象'):
+    """Shared structured sections for Git Commit and workflows using Git."""
+    return [dict(type='field', caption='リポジトリ', value=str(repository), emphasis=True),
+            dict(type='field', caption='コミットメッセージ', value=message),
+            dict(type='list', caption=caption, items=list(changes))]

@@ -5875,8 +5875,14 @@ class ExpandedLauncherView(QWidget):
             if event.type() == QEvent.Type.KeyPress:
                 self._finger_menu_context_pending = False
             return False
-        if (action == 'slash' or
-                (action == 'enter' and not self._finger_zero_is_text_entry(obj)) or
+        if action == 'enter':
+            # A WebEngine renderer must receive the original 0. Its menu components
+            # own confirmation; native mapping is restricted to an active QMenu.
+            focus = QApplication.focusWidget()
+            popup = QApplication.activePopupWidget()
+            if not any(isinstance(w,QMenu) for w in (obj,focus,popup)) or self._finger_zero_is_text_entry(obj):
+                return False
+        if (action == 'slash' or action == 'enter' or
                 (action in ('tab', 'escape', 'home', 'end') and
                  not getattr(obj, 'ime_composing', False))):
             event.accept()
