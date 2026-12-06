@@ -18,6 +18,13 @@
         "type": "separator"
       },
       {
+        "action_id": "quick_dive",
+        "title": "ちょい掘り！"
+      },
+      {
+        "type": "separator"
+      },
+      {
         "action_id": "copy_full_path",
         "title": "フルパスのコピー"
       },

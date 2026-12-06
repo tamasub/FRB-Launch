@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 ALLOWED_ACTIONS = {
-    'file': frozenset(('copy', 'cut', 'paste', 'delete', 'copy_full_path', 'copy_file_name', 'copy_cloud_link', 'open_with', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'run_in_powershell', 'run_with_completion', 'commander_run', 'rename', 'properties', 'git_commit_from_zip')),
+    'file': frozenset(('copy', 'cut', 'paste', 'delete', 'copy_full_path', 'copy_file_name', 'copy_cloud_link', 'open_with', 'quick_dive', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'run_in_powershell', 'run_with_completion', 'commander_run', 'rename', 'properties', 'git_commit_from_zip')),
     'folder': frozenset(('copy', 'cut', 'paste', 'refresh_directory', 'expand_exp_to_breadcrumb', 'delete', 'open_explorer', 'open_terminal', 'copy_path', 'copy_cloud_link', 'rename', 'properties')),
 }
 
@@ -82,7 +82,7 @@ def visible_context_entries(entries, allowed_actions=None):
 SEARCH_READONLY_ACTIONS = {
     'file': frozenset((
         'copy', 'copy_full_path', 'copy_cloud_link', 'copy_file_name',
-        'open_with', 'open_parent_folder', 'open_parent_terminal', 'properties',
+        'open_with', 'quick_dive', 'open_parent_folder', 'open_parent_terminal', 'properties',
     )),
     'folder': frozenset((
         'copy', 'refresh_directory', 'open_explorer', 'open_terminal', 'copy_path',

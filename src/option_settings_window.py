@@ -10,11 +10,12 @@ import os
 import shutil
 import time
 import hashlib
+import math
 from urllib.parse import urlencode
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths, QRect, QEvent
-from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QCursor, QDesktopServices, QPalette, QColor
+from PySide6.QtCore import QRectF, QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths, QRect, QPoint, QEvent
+from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QCursor, QDesktopServices, QPalette, QColor, QPainterPath, QRegion
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QDialogButtonBox, QMessageBox
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -39,6 +40,46 @@ class _EditorPage(QWebEnginePage):
         title = 'FRB Forger' if owner._document_path else 'FRB Launch'
         owner._show_notice(QMessageBox.Icon.Information, title, message,
                            owner=owner.dialog_owner())
+
+
+def _airgrid_resize_edge(x, y, width, height, zoom=1):
+    """Match the eight CSS edge zones in Qt logical coordinates."""
+    if not (0 <= x < width and 0 <= y < height):
+        return ''
+    corner, edge = 14 * zoom, 6 * zoom
+    vertical = 'n' if y < corner else 's' if height-y <= corner else ''
+    horizontal = 'w' if x < corner else 'e' if width-x <= corner else ''
+    if vertical and horizontal:
+        return vertical + horizontal
+    return ('n' if y < edge else 's' if height-y <= edge else
+            'w' if x < edge else 'e' if width-x <= edge else '')
+
+
+def _airgrid_resize_rect(rect, dx, dy, edge, minimum, area):
+    """Resize only the grabbed edges, in screen-local logical pixels."""
+    x, y, w, h = rect
+    ax, ay, aw, ah = area
+    left, top, right, bottom = x, y, x+w, y+h
+    # A previously moved window may already straddle a monitor boundary.
+    # Don't move its ungrabbed edges or jump on the first resize event.
+    ar, ab = max(ax+aw,right), max(ay+ah,bottom)
+    ax, ay = min(ax,left), min(ay,top)
+    mw = min(minimum[0], right-ax if 'w' in edge else ar-left)
+    mh = min(minimum[1], bottom-ay if 'n' in edge else ab-top)
+    if 'w' in edge: left = max(ax, min(left+dx, right-mw))
+    if 'e' in edge: right = max(left+mw, min(right+dx, ar))
+    if 'n' in edge: top = max(ay, min(top+dy, bottom-mh))
+    if 's' in edge: bottom = max(top+mh, min(bottom+dy, ab))
+    return left, top, right-left, bottom-top
+
+
+class _AirGridPopup(QWebEngineView):
+    """Clip the native frameless surface to the same radius as the web panel."""
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 12, 12)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
 
 class _ForgerDesktopShell(QDialog):
@@ -68,9 +109,15 @@ class _ForgerDesktopShell(QDialog):
 
 
 class OptionSettingsWindow(QDialog):
-    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, show_notice=None, redock_document=None, run_action=None, git_options=None, exp_roots=None, workspace=None):
+    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, show_notice=None, redock_document=None, run_action=None, git_options=None, exp_roots=None, workspace=None, quick_dive_path=None):
         super().__init__(parent)
         self._workspace_owner = workspace
+        self._quick_dive_path = Path(quick_dive_path).resolve() if quick_dive_path else None
+        self._quick_dive_anchor = QCursor.pos() if self._quick_dive_path else None
+        self._quick_dive_started = time.monotonic()
+        self._quick_dive_polling = False
+        self._quick_dive_ready = False
+        self._quick_dive_fallback = False
         self._document_path = Path(document_path).resolve() if document_path else None
         self._layout_path = None
         self._editor_heights = {}
@@ -126,7 +173,7 @@ class OptionSettingsWindow(QDialog):
             raise RuntimeError('Node.js実行環境がありません。同梱runtime/node/node.exeを確認してください（開発版のみPATH利用可）。')
         if self._document_path:
             self.resize(1100, 820)
-        else:
+        elif not self._quick_dive_path:
             ensure_app_embedding_user_options(state_dir)
         # A dedicated off-the-record browser profile prevents the short-lived
         # localhost token from being persisted in normal Launch browser history.
@@ -139,12 +186,11 @@ class OptionSettingsWindow(QDialog):
         self._configure_clipboard(self._page)
         self._airgrid_windows = []
         self._airgrid_dismiss_timer = QTimer(self)
-        self._airgrid_dismiss_timer.setInterval(50)
+        self._airgrid_dismiss_timer.setInterval(20)
         self._airgrid_dismiss_timer.timeout.connect(self._poll_airgrid_lifetime)
-        self._airgrid_pointer = None
-        self._airgrid_armed = False
-        self._airgrid_outside_since = None
-        self._airgrid_grace_until = 0.0
+        self._airgrid_buttons = 0
+        self._airgrid_drag = None
+        self._airgrid_closing = False
         app = QGuiApplication.instance()
         app.installEventFilter(self)
         self._page.newWindowRequested.connect(self._open_airgrid_window)
@@ -213,6 +259,12 @@ class OptionSettingsWindow(QDialog):
                 env = QProcessEnvironment.systemEnvironment()
                 env.insert('FRB_DATA_PYTHON', str(python))
                 self._process.setProcessEnvironment(env)
+        if self._quick_dive_path:
+            args += ['--quick-dive', str(self._quick_dive_path)]
+            self._quick_timer = QTimer(self)
+            self._quick_timer.setInterval(80)
+            self._quick_timer.timeout.connect(self._poll_quick_dive)
+            self._quick_timer.start()
         self._process.setArguments(args)
         self._process.readyReadStandardOutput.connect(self._on_output)
         self._process.readyReadStandardError.connect(self._on_error)
@@ -223,8 +275,11 @@ class OptionSettingsWindow(QDialog):
     def _valid_editor_heights(value):
         if not isinstance(value, dict):
             return {}
-        return {k: v for k, v in value.items() if isinstance(k, str)
-                and type(v) is int and 80 <= v <= 20000}
+        result = {k: v for k, v in value.items() if isinstance(k, str)
+                  and type(v) is int and 80 <= v <= 20000}
+        if type(value.get('propertiesCollapsed')) is bool:
+            result['propertiesCollapsed'] = value['propertiesCollapsed']
+        return result
 
     def _store_editor_heights(self, value):
         if not self._layout_path or not isinstance(value, dict):
@@ -379,7 +434,8 @@ class OptionSettingsWindow(QDialog):
         # Only user-initiated requests from the private editor. Blank popups
         # remain AirGrid; HTTP(S) destinations open in the system browser.
         # A separate QWebEngineView is a desktop window, not a clipped HTML panel.
-        if not self._document_path or not self._action_origin or not request.isUserInitiated():
+        quick = getattr(self, '_quick_dive_path', None)
+        if not (self._document_path or quick) or not self._action_origin or (not request.isUserInitiated() and not (quick and not self._airgrid_windows)):
             return
         url = request.requestedUrl()
         # Markdown Ctrl-click opens a user-initiated HTTP(S) popup. Route it
@@ -389,7 +445,7 @@ class OptionSettingsWindow(QDialog):
             return
         if url.toString() not in ('', 'about:blank'):
             return
-        popup = QWebEngineView(self.dialog_owner())
+        popup = _AirGridPopup(self.parentWidget() if quick else self.dialog_owner())
         popup.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
         popup.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         popup.setWindowTitle('Keyboarder Ex AirGrid')
@@ -397,16 +453,42 @@ class OptionSettingsWindow(QDialog):
         popup.setPage(page)
         self._configure_clipboard(page)
         is_root = not self._airgrid_windows
+        popup._frb_user_moved = False
+        popup._frb_user_resized = False
+        popup._frb_resize_minimum = (320, 280)
         self._airgrid_windows.append(popup)
         popup.destroyed.connect(lambda *_: self._forget_airgrid_window(popup))
         page.newWindowRequested.connect(self._open_airgrid_window)
         page.windowCloseRequested.connect(popup.close)
         page.titleChanged.connect(popup.setWindowTitle)
-        root_position = None
+        root_position = QPoint(self._quick_dive_anchor) if quick and is_root else None
+        selected_anchor = None
+        last_logged_geometry = None
+        root_ready = not is_root or bool(quick)
+        pending_geometry = None
         def place(rect):
-            nonlocal root_position
-            if not rect.isValid(): return
-            if is_root and root_position is not None:
+            nonlocal root_position, pending_geometry, last_logged_geometry
+            if not rect.isValid() or popup._frb_user_resized: return
+            if not root_ready:
+                pending_geometry = QRect(rect)
+                return
+            if getattr(popup, "_frb_user_moved", False):
+                # The data load may still request a larger size. Keep the
+                # user-selected position, but honor that size request.
+                rect = QRect(popup.geometry().x(), popup.geometry().y(), rect.width(), rect.height())
+                screen = QGuiApplication.screenAt(popup.geometry().center()) or self.screen()
+            elif is_root and selected_anchor is not None:
+                center, top, bottom = selected_anchor
+                screen = QGuiApplication.screenAt(center) or self.screen()
+                area = screen.availableGeometry()
+                w = min(max(300, rect.width()), area.width())
+                h = min(max(280, rect.height()), area.height())
+                x = center.x() - w // 2
+                y = bottom + 8
+                if y + h > area.bottom() + 1 and top - 8 - h >= area.top():
+                    y = top - 8 - h
+                rect = QRect(x, y, w, h)
+            elif is_root and root_position is not None:
                 rect = QRect(rect)
                 rect.moveTopLeft(root_position)
                 screen = QGuiApplication.screenAt(root_position) or self.screen()
@@ -424,88 +506,216 @@ class OptionSettingsWindow(QDialog):
             else:
                 screen = QGuiApplication.screenAt(rect.center()) or self.screen()
             area = screen.availableGeometry()
-            w = min(max(220, rect.width()), area.width())
-            h = min(max(100, rect.height()), area.height())
+            w = min(max(300, rect.width()), area.width())
+            h = min(max(280, rect.height()), area.height())
             x = max(area.left(), min(rect.x(), area.right() - w + 1))
             y = max(area.top(), min(rect.y(), area.bottom() - h + 1))
+            popup._frb_resize_minimum = (480, 440) if w >= 480 and h >= 440 else (320, 280)
             popup.setGeometry(QRect(x,y,w,h))
-            if is_root: root_position = popup.geometry().topLeft()
+            if is_root:
+                root_position = popup.geometry().topLeft()
+                position = (x, y, w, h)
+                if self._forge_trace and position != last_logged_geometry:
+                    self._forge_trace('airgrid.root.place', x=x, y=y, width=w, height=h,
+                                      anchored=selected_anchor is not None)
+                    last_logged_geometry = position
         page.geometryChangeRequested.connect(place)
         geometry = request.requestedGeometry()
-        popup.resize(300, 200)
+        popup.resize(320, 280)
         if not geometry.isValid() and is_root:
             geometry = QRect(self.view.mapToGlobal(self.view.rect().center()), popup.size())
         if geometry.isValid(): place(geometry)
         request.openIn(page)
-        popup.show()
-        popup.raise_()
-        popup.activateWindow()
-        self._reset_airgrid_pointer()
-        self._airgrid_dismiss_timer.start()
+        def show_popup():
+            popup.show()
+            popup.raise_()
+            popup.activateWindow()
+            self._reset_airgrid_pointer()
+            self._airgrid_dismiss_timer.start()
+        if is_root and not quick:
+            # Use JSON text across the WebEngine callback boundary. A JS object
+            # is not reliably returned as a Python dict on all Qt bindings.
+            # Root position is relative to the live view, including dock offset.
+            def finish_anchor(value, source):
+                nonlocal root_ready, selected_anchor
+                if popup not in self._airgrid_windows or root_ready:
+                    return
+                try:
+                    value = json.loads(value) if isinstance(value, str) else value
+                    if isinstance(value, dict):
+                        coords = [float(value[k]) for k in ('x', 'top', 'bottom')]
+                        if not all(math.isfinite(v) for v in coords) or coords[1] > coords[2]:
+                            raise ValueError('invalid anchor')
+                        view = self.view
+                        zoom = view.zoomFactor()
+                        x, top, bottom = (round(v * zoom) for v in coords)
+                        center = view.mapToGlobal(QPoint(x, (top + bottom) // 2))
+                        selected_anchor = (center, view.mapToGlobal(QPoint(x, top)).y(),
+                                           view.mapToGlobal(QPoint(x, bottom)).y())
+                        if self._forge_trace:
+                            base = view.mapToGlobal(QPoint(0, 0))
+                            self._forge_trace('airgrid.root.anchor', source=source, valid=True,
+                                              local_x=coords[0], local_top=coords[1], local_bottom=coords[2],
+                                              view_x=base.x(), view_y=base.y(), zoom=zoom,
+                                              global_x=center.x(), global_top=selected_anchor[1],
+                                              global_bottom=selected_anchor[2])
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    selected_anchor = None
+                if selected_anchor is None and source == 'opener':
+                    # Independent fallback: the newly created popup has its own
+                    # copy, so an opener callback failure cannot lose the anchor.
+                    page.runJavaScript('window.frbAirGridRootAnchorJSON || "null"',
+                                       lambda v: finish_anchor(v, 'popup'))
+                    return
+                if selected_anchor is None and self._forge_trace:
+                    self._forge_trace('airgrid.root.anchor', source=source, valid=False)
+                root_ready = True
+                rect = pending_geometry if pending_geometry is not None else QRect(geometry)
+                place(rect)
+                show_popup()
+                if selected_anchor is not None:
+                    # Native show/resize may adjust the initial window geometry.
+                    # Reapply using its actual size, never the menu pointer.
+                    def reapply():
+                        if popup in self._airgrid_windows:
+                            place(popup.geometry())
+                    QTimer.singleShot(0, reapply)
+            self._page.runJavaScript(
+                '(()=>{const a=JSON.stringify(window.frbAirGridRootAnchor||null);window.frbAirGridRootAnchor=null;return a;})()',
+                lambda v: finish_anchor(v, 'opener'))
+        else:
+            show_popup()
+
+    @staticmethod
+    def _airgrid_mouse_buttons():
+        # Qt delivers clicks within Launch. On Windows sample physical button
+        # transitions as well, so a click in another application can dismiss.
+        if sys.platform != 'win32':
+            return 0
+        import ctypes
+        state = ctypes.windll.user32.GetAsyncKeyState
+        return sum((1 << i) for i, vk in enumerate((1, 2, 4, 5, 6)) if state(vk) & 0x8000)
 
     def _reset_airgrid_pointer(self):
-        # Opening a window may synthesize pointer and focus events. Do not
-        # interpret those as a user's departure from the cascade.
-        self._airgrid_pointer = QCursor.pos()
-        self._airgrid_armed = False
-        self._airgrid_outside_since = None
-        self._airgrid_grace_until = time.monotonic() + 1.0
+        self._airgrid_buttons = self._airgrid_mouse_buttons()
 
     def _airgrid_contains(self, pos):
-        return any(w.isVisible() and w.frameGeometry().contains(pos)
+        return (getattr(self, '_quick_dive_fallback', False) and self.isVisible() and self.frameGeometry().contains(pos)) or any(w.isVisible() and w.frameGeometry().contains(pos)
                    for w in self._airgrid_windows)
 
+    def _update_airgrid_resize(self, pos):
+        popup, start, origin, edge, area = self._airgrid_drag
+        bounds = (area.x(), area.y(), area.width(), area.height())
+        rect = (origin.x(), origin.y(), origin.width(), origin.height())
+        geometry = _airgrid_resize_rect(rect, pos.x()-start.x(), pos.y()-start.y(),
+                                        edge, popup._frb_resize_minimum, bounds)
+        if popup.geometry() != QRect(*geometry):
+            popup.setGeometry(QRect(*geometry))
+
+    def _finish_airgrid_drag(self):
+        drag, self._airgrid_drag = self._airgrid_drag, None
+        if drag is not None and len(drag) == 5:
+            # Release only a resize grab; the header's system move is unchanged.
+            try:
+                drag[0].releaseMouse()
+            except RuntimeError:
+                pass
+
     def eventFilter(self, watched, event):
-        # Real keyboard interaction switches the transient session back to
-        # keyboard mode. Do not use focusWindowChanged: Qt Tool windows and
-        # docked editors may retain focus in a different native window.
         if getattr(self, '_airgrid_windows', None):
             kind = event.type()
-            if kind in (QEvent.Type.KeyPress, QEvent.Type.InputMethod,
-                        QEvent.Type.MouseButtonPress):
+            mouse_kinds = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
+                           QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease)
+            if kind in mouse_kinds:
                 window = watched
                 while window is not None and window not in self._airgrid_windows:
+                    match = next((w for w in self._airgrid_windows if w.windowHandle() == window), None)
+                    if match is not None:
+                        window = match
+                        break
                     window = window.parent()
-                if kind in (QEvent.Type.KeyPress, QEvent.Type.InputMethod):
-                    if window is not None:
-                        self._reset_airgrid_pointer()
-                elif not self._airgrid_contains(QCursor.pos()):
-                    if time.monotonic() >= self._airgrid_grace_until:
+                pos = event.globalPosition().toPoint()
+                drag = self._airgrid_drag
+                if drag is not None:
+                    if kind == QEvent.Type.MouseMove and event.buttons() & Qt.MouseButton.LeftButton:
+                        if len(drag) == 5:
+                            self._update_airgrid_resize(pos)
+                        else:
+                            popup, start, origin = drag
+                            popup.move(origin + pos - start)
+                        return True
+                    if kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                        if len(drag) == 5:
+                            self._update_airgrid_resize(pos)
+                        self._finish_airgrid_drag()
+                        return True
+                    if not event.buttons() & Qt.MouseButton.LeftButton:
+                        self._finish_airgrid_drag()
+                if kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+                    self._reset_airgrid_pointer()
+                    if window is None:
+                        # Click target, not pointer hover or focus, decides lifetime.
                         self._dismiss_airgrid()
+                    elif kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                        p = window.mapFromGlobal(pos)
+                        zoom = window.zoomFactor()
+                        edge = _airgrid_resize_edge(p.x(), p.y(), window.width(), window.height(), zoom)
+                        if edge:
+                            window._frb_user_resized = True
+                            origin = QRect(window.geometry())
+                            area = (QGuiApplication.screenAt(origin.center()) or self.screen()).availableGeometry()
+                            self._airgrid_drag = (window, pos, origin, edge, QRect(area))
+                            shape = (Qt.CursorShape.SizeFDiagCursor if edge in ('nw','se') else
+                                     Qt.CursorShape.SizeBDiagCursor if edge in ('ne','sw') else
+                                     Qt.CursorShape.SizeHorCursor if edge in ('e','w') else Qt.CursorShape.SizeVerCursor)
+                            window.grabMouse(QCursor(shape))
+                            return True
+                        # The 28px DOM title bar begins at the 7px panel inset.
+                        # Exclude the close button at its right edge.
+                        if 8*zoom <= p.y() < 36*zoom and 10*zoom <= p.x() < window.width()-42*zoom:
+                            window._frb_user_moved = True
+                            handle = window.windowHandle()
+                            if handle is None or not handle.startSystemMove():
+                                self._airgrid_drag = (window, pos, window.pos())
+                            return True
         return super().eventFilter(watched, event)
 
     def _poll_airgrid_lifetime(self):
-        if not self._airgrid_windows:
+        if not self._airgrid_windows and not getattr(self, '_quick_dive_fallback', False):
             return
-        now = time.monotonic()
-        pos = QCursor.pos()
-        moved = pos != self._airgrid_pointer
-        self._airgrid_pointer = pos
-        inside = self._airgrid_contains(pos)
-        if inside:
-            self._airgrid_outside_since = None
-            if moved:
-                self._airgrid_armed = True
-        elif self._airgrid_armed and moved and self._airgrid_outside_since is None:
-            self._airgrid_outside_since = now
-        if (now >= self._airgrid_grace_until and self._airgrid_outside_since is not None
-                and now - self._airgrid_outside_since >= 0.45):
+        buttons = self._airgrid_mouse_buttons()
+        pressed = buttons & ~self._airgrid_buttons
+        self._airgrid_buttons = buttons
+        if self._airgrid_drag is not None:
+            if sys.platform == 'win32':
+                if len(self._airgrid_drag) == 5:
+                    self._update_airgrid_resize(QCursor.pos())
+                if not buttons & 1:
+                    self._finish_airgrid_drag()
+            return
+        if pressed and not self._airgrid_contains(QCursor.pos()):
             self._dismiss_airgrid()
 
     def _dismiss_airgrid(self):
         self._airgrid_dismiss_timer.stop()
-        self._airgrid_outside_since = None
+        if self._airgrid_closing:
+            return
+        self._airgrid_closing = True
+        self._finish_airgrid_drag()
         # JS owns the cascade and overlay; native close is a fallback.
         windows = tuple(self._airgrid_windows)
         def close_remaining(_result=None):
             for popup in windows:
                 if popup in self._airgrid_windows:
                     popup.close()
+            self._airgrid_closing = False
         self._page.runJavaScript(
             "window.dispatchEvent(new Event('frb-airgrid-dismiss'))", close_remaining)
 
     def _forget_airgrid_window(self, popup):
         if popup in self._airgrid_windows: self._airgrid_windows.remove(popup)
+        if self._airgrid_drag is not None and self._airgrid_drag[0] is popup:
+            self._airgrid_drag = None
         if not self._airgrid_windows: self._airgrid_dismiss_timer.stop()
 
     def _trace_web_loaded(self, ok):
@@ -668,6 +878,10 @@ class OptionSettingsWindow(QDialog):
                     target = self._document_path.with_suffix('.json' if self._document_path.suffix.casefold() == '.md' else '.md')
                     if ready.get('path') == str(target):
                         self._document_path = target
+                        if self._layout_path:
+                            key = hashlib.sha256(os.path.normcase(str(target)).encode('utf-8')).hexdigest()
+                            self._layout_path = self._layout_path.parent / (key + '.json')
+                            self._editor_heights = {}  # force presentation-state write for the new file
                         self.label.setText(str(target))
                         if self._workspace_owner is not None:
                             self._workspace_owner._sync()
@@ -696,8 +910,52 @@ class OptionSettingsWindow(QDialog):
                 if getattr(self, '_workspace_owner', None) is not None:
                     query['workspace_tabs'] = '1'
                 query['editor_heights'] = json.dumps(self._editor_heights, ensure_ascii=False)
+            if self._quick_dive_path:
+                query.update(quick_dive='1', airgrid_native='1')
             self.view.load(QUrl(self._action_origin + '?' + urlencode(query)))
             self.label.setText(str(self._document_path) if self._document_path else 'User設定は保存後に反映されます。Launchの再起動が必要な項目があります。')
+
+    def _poll_quick_dive(self):
+        if self._quick_dive_polling:
+            return
+        if not self._quick_dive_ready and not self._airgrid_windows and time.monotonic() - self._quick_dive_started > 45 and not self.isVisible():
+            self._quick_timer.stop()
+            self._show_notice(QMessageBox.Icon.Warning, 'FRB ちょい掘り！', '探索画面を起動できませんでした。', owner=self.parentWidget())
+            self.close()
+            return
+        if not self._action_origin:
+            return
+        self._quick_dive_polling = True
+        self._page.runJavaScript('JSON.stringify(window.frbQuickDiveState || null)', self._quick_dive_result)
+
+    def _quick_dive_result(self, value):
+        self._quick_dive_polling = False
+        if not self._quick_timer.isActive():
+            return
+        try:
+            state = json.loads(value) if isinstance(value, str) else None
+        except ValueError:
+            return
+        if not isinstance(state, dict):
+            return
+        if state.get('ready'):
+            self._quick_dive_ready = True
+        if state.get('done'):
+            self._quick_timer.stop()
+            if isinstance(state.get('text'), str):
+                QGuiApplication.clipboard().setText(state['text'])
+            elif state.get('error'):
+                self._show_notice(QMessageBox.Icon.Warning, 'FRB ちょい掘り！', str(state['error']), owner=self.parentWidget())
+            self.close()
+        elif state.get('fallback') and not self.isVisible():
+            self.setWindowTitle('FRB ちょい掘り！')
+            self.label.hide()
+            self._quick_dive_fallback = True
+            self.show()
+            self.raise_()
+            self.activateWindow()
+            self._reset_airgrid_pointer()
+            self._airgrid_dismiss_timer.start()
 
     def _on_error(self):
         message=bytes(self._process.readAllStandardError()).decode('utf-8','replace').strip()
@@ -745,6 +1003,9 @@ class OptionSettingsWindow(QDialog):
             self._close_pending = False
 
     def closeEvent(self,event):
+        if getattr(self, '_quick_dive_path', None):
+            self._quick_timer.stop()
+            self._airgrid_dismiss_timer.stop()
         if getattr(self, '_action_pending', False):
             event.ignore(); return
         if self._document_path and not self._close_approved:

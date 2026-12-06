@@ -65,9 +65,16 @@ class ConfigTests(unittest.TestCase):
     def test_all_supported_v1_actions(self):
         menus = load_context_menus(CONFIG)
         self.assertEqual([x['action_id'] for x in menus['file'] if 'action_id' in x],
-                         ['copy', 'cut', 'paste', 'copy_full_path', 'copy_cloud_link', 'copy_file_name', 'open_with', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'delete', 'rename', 'run_in_powershell', 'run_with_completion', 'commander_run', 'git_commit_from_zip', 'properties'])
+                         ['copy', 'cut', 'paste', 'quick_dive', 'copy_full_path', 'copy_cloud_link', 'copy_file_name', 'open_with', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'delete', 'rename', 'run_in_powershell', 'run_with_completion', 'commander_run', 'git_commit_from_zip', 'properties'])
         self.assertEqual([x['action_id'] for x in menus['folder'] if 'action_id' in x],
                          ['copy', 'cut', 'paste', 'refresh_directory', 'expand_exp_to_breadcrumb', 'open_explorer', 'open_terminal', 'copy_path', 'copy_cloud_link', 'delete', 'rename', 'properties'])
+
+    def test_quick_dive_group(self):
+        entries = load_context_menus(CONFIG)['file']
+        i = next(i for i, x in enumerate(entries) if x.get('action_id') == 'quick_dive')
+        self.assertEqual(entries[i-1].get('type'), 'separator')
+        self.assertEqual(entries[i+1].get('type'), 'separator')
+        self.assertEqual(entries[i+2].get('action_id'), 'copy_full_path')
 
     def test_actions_are_validated_against_allowlist(self):
         with TemporaryDirectory() as folder:
@@ -84,7 +91,7 @@ class ConfigTests(unittest.TestCase):
             options['menus']['file'][0]['enabled'] = False
             path = Path(folder) / 'config.json'
             path.write_text(json.dumps(options), encoding='utf-8')
-            self.assertEqual(sum('action_id' in item for item in load_context_menus(path)['file']), 16)
+            self.assertEqual(sum('action_id' in item for item in load_context_menus(path)['file']), 17)
 
 
 class ParentFolderTests(unittest.TestCase):

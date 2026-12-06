@@ -14235,7 +14235,8 @@ class Launcher(QWidget):
                        and not (d['action_id'] in SCRIPT_ACTIONS and not supports_script(path))
                        and not (d['action_id'] == 'commander_run' and
                                 companion_viewdef(path) is None)
-                       and not (d['action_id'] == 'extract_all' and Path(path).suffix.casefold() != '.zip')}
+                       and not (d['action_id'] == 'extract_all' and Path(path).suffix.casefold() != '.zip')
+                       and not (d['action_id'] == 'quick_dive' and Path(path).suffix.casefold() not in ('.json', '.md'))}
             if search_result:
                 # Search is a navigation/lookup surface, not a file editor.
                 # Keep menu labels/order configured in JSON while suppressing
@@ -14676,6 +14677,10 @@ class Launcher(QWidget):
             reset = getattr(self, '_clear_previous_paste_feedback', None)
             if callable(reset):
                 reset()
+            if action_id == 'quick_dive':
+                if kind == 'file' and path.suffix.casefold() in ('.json', '.md'):
+                    QTimer.singleShot(0, lambda p=path: self.open_quick_dive(p))
+                return
             if action_id in ('copy', 'cut'):
                 # QMimeData local file URLs interoperate with Explorer and with
                 # the existing directory paste button. Mark cut as MOVE, not COPY.
@@ -15211,6 +15216,25 @@ class Launcher(QWidget):
         self.activateWindow()
         return view.show_generic_document_preview(str(widget._document_path), existing_widget=widget)
 
+    def open_quick_dive(self, filename):
+        try:
+            from option_settings_window import OptionSettingsWindow
+            old = getattr(self, '_quick_dive_window', None)
+            if old is not None:
+                old.close()
+            dialog = OptionSettingsWindow(LAUNCH_HOME, STATE,
+                studio_root=self.expander().values.get('studio_root', ''), parent=self,
+                theme=self.color_theme, confirm_close=self.ask_remote_confirmation,
+                show_notice=self.show_launch_notice, quick_dive_path=filename)
+            self._quick_dive_window = dialog
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            def forget(*_):
+                if getattr(self, '_quick_dive_window', None) is dialog:
+                    self._quick_dive_window = None
+            dialog.destroyed.connect(forget)
+        except Exception as exc:
+            self.error('ちょい掘り！を起動できません: ' + str(exc))
+
     def open_generic_document(self, filename, *, dock=False):
         from option_settings_window import OptionSettingsWindow
         path = Path(filename).resolve(strict=True)
@@ -15412,6 +15436,8 @@ class Launcher(QWidget):
                     pass
 
     def quit(self):
+        if getattr(self, '_quick_dive_window', None) is not None:
+            self._quick_dive_window.close()
         if getattr(self, '_generic_document_windows', {}):
             self.info_notice('文書編集ウィンドウを保存・終了してからLaunchを終了してください。')
             return
@@ -15763,6 +15789,10 @@ def main():
             QTimer.singleShot(ms, lambda delay=ms: capture('after_delay', delay_ms=delay))
 
     def dismiss_from_outside_click():
+        quick = getattr(window, '_quick_dive_window', None)
+        if quick is not None and (quick._airgrid_contains(QCursor.pos()) or
+                                  (quick.isVisible() and quick.frameGeometry().contains(QCursor.pos()))):
+            return
         # A new external editor window is in transit to the third-column
         # native host. A temporary OS focus switch isn't an outside action.
         preview = getattr(getattr(window, 'expanded_view', None),
