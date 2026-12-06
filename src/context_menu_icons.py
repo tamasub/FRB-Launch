@@ -88,6 +88,11 @@ def context_action_icon(action_id):
         line(12, 8, 12, 17)
         line(9, 14, 12, 17)
         line(15, 14, 12, 17)
+    elif action_id == 'treasure_explore':
+        painter.drawRoundedRect(QRectF(3, 7, 18, 13), 2, 2)
+        line(3, 12, 21, 12)
+        painter.drawRoundedRect(QRectF(10, 10, 4, 5), 1, 1)
+        line(8, 7, 8, 5); line(8, 5, 16, 5); line(16, 5, 16, 7)
     elif action_id == 'quick_dive':
         painter.drawEllipse(QRectF(3, 3, 12, 12))
         line(13, 13, 21, 21)

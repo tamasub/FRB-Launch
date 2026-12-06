@@ -52,7 +52,20 @@
       "sort": {
         "field": "published_at",
         "direction": "desc"
-      }
+      },
+      "table": "",
+      "row_actions": [
+        {
+          "view_def_id": "explorer_row_action",
+          "caption": "記事参照",
+          "action_id": "markdown.preview",
+          "params": {
+            "field": "body",
+            "title_field": "title"
+          },
+          "action_rules": []
+        }
+      ]
     }
   ],
   "view_defs": {
@@ -103,7 +116,9 @@
                     "sort": {
                       "field": "",
                       "direction": "desc"
-                    }
+                    },
+                    "table": "",
+                    "row_actions": []
                   }
                 }
               ]
@@ -150,6 +165,11 @@
                   "edit": {
                     "required": true
                   }
+                },
+                {
+                  "field": "table",
+                  "caption": "Table / View (SQLite)",
+                  "type": "text"
                 },
                 {
                   "field": "output_template",
@@ -207,6 +227,39 @@
                     "asc",
                     "desc"
                   ]
+                },
+                {
+                  "field": "row_actions",
+                  "caption": "行コンテキストメニュー（Row Actions）",
+                  "type": "objectArray",
+                  "columns": [
+                    {
+                      "field": "caption",
+                      "caption": "表示名"
+                    },
+                    {
+                      "field": "action_id",
+                      "caption": "Action ID"
+                    },
+                    {
+                      "field": "params.field",
+                      "caption": "参照項目"
+                    },
+                    {
+                      "field": "params.title_field",
+                      "caption": "タイトル項目"
+                    }
+                  ],
+                  "new_item": {
+                    "view_def_id": "explorer_row_action",
+                    "caption": "記事参照",
+                    "action_id": "markdown.preview",
+                    "params": {
+                      "field": "",
+                      "title_field": ""
+                    },
+                    "action_rules": []
+                  }
                 }
               ]
             }
@@ -269,6 +322,139 @@
                   "field": "value",
                   "caption": "値（数式）",
                   "type": "text"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "explorer_row_action": {
+      "editor": "generic_editor",
+      "app": {
+        "name": "Explorer Row Action",
+        "version": "0.2"
+      },
+      "views": [
+        {
+          "id": "main",
+          "caption": "Row Action",
+          "sections": [
+            {
+              "type": "form",
+              "dataPath": "$",
+              "fields": [
+                {
+                  "field": "caption",
+                  "caption": "表示名",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "action_id",
+                  "caption": "Action ID",
+                  "type": "select",
+                  "options": [
+                    "markdown.preview",
+                    "html.preview"
+                  ]
+                },
+                {
+                  "field": "params.field",
+                  "caption": "本文参照項目",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "params.title_field",
+                  "caption": "タイトル項目",
+                  "type": "text"
+                },
+                {
+                  "field": "action_rules",
+                  "caption": "Action切替ルール（上から順に判定）",
+                  "type": "objectArray",
+                  "columns": [
+                    {
+                      "field": "property",
+                      "caption": "判定項目"
+                    },
+                    {
+                      "field": "condition",
+                      "caption": "条件"
+                    },
+                    {
+                      "field": "value",
+                      "caption": "比較値"
+                    },
+                    {
+                      "field": "action_id",
+                      "caption": "Action ID"
+                    }
+                  ],
+                  "new_item": {
+                    "view_def_id": "explorer_action_rule",
+                    "property": "platform",
+                    "condition": "in",
+                    "value": [],
+                    "action_id": "html.preview"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "explorer_action_rule": {
+      "editor": "generic_editor",
+      "app": {
+        "name": "Explorer Action Rule",
+        "version": "0.1"
+      },
+      "views": [
+        {
+          "id": "main",
+          "caption": "Action切替ルール",
+          "sections": [
+            {
+              "type": "form",
+              "dataPath": "$",
+              "fields": [
+                {
+                  "field": "property",
+                  "caption": "判定項目",
+                  "type": "text",
+                  "edit": {
+                    "required": true
+                  }
+                },
+                {
+                  "field": "condition",
+                  "caption": "条件",
+                  "type": "select",
+                  "options": [
+                    "in",
+                    "not_in"
+                  ]
+                },
+                {
+                  "field": "value",
+                  "caption": "比較値（1行1値）",
+                  "type": "stringArray"
+                },
+                {
+                  "field": "action_id",
+                  "caption": "Action ID",
+                  "type": "select",
+                  "options": [
+                    "markdown.preview",
+                    "html.preview"
+                  ]
                 }
               ]
             }

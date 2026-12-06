@@ -67,7 +67,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual([x['action_id'] for x in menus['file'] if 'action_id' in x],
                          ['copy', 'cut', 'paste', 'quick_dive', 'copy_full_path', 'copy_cloud_link', 'copy_file_name', 'open_with', 'extract_all', 'open_parent_folder', 'open_parent_terminal', 'delete', 'rename', 'run_in_powershell', 'run_with_completion', 'commander_run', 'git_commit_from_zip', 'properties'])
         self.assertEqual([x['action_id'] for x in menus['folder'] if 'action_id' in x],
-                         ['copy', 'cut', 'paste', 'refresh_directory', 'expand_exp_to_breadcrumb', 'open_explorer', 'open_terminal', 'copy_path', 'copy_cloud_link', 'delete', 'rename', 'properties'])
+                         ['copy', 'cut', 'paste', 'treasure_explore', 'refresh_directory', 'expand_exp_to_breadcrumb', 'open_explorer', 'open_terminal', 'copy_path', 'copy_cloud_link', 'delete', 'rename', 'properties'])
 
     def test_quick_dive_group(self):
         entries = load_context_menus(CONFIG)['file']
@@ -294,7 +294,12 @@ class ActualLauncherRoutingTests(unittest.TestCase):
         fn, holder = self.setup()
         self.assertTrue(fn(holder, (3, 4), {'item_kind': 'directory', '_file': 'C:/x'}))
         menu = holder._launch_context_menu
-        self.assertEqual(len([a for a in menu.actions if a[0] != 'separator']), 11)
+        self.assertEqual(len([a for a in menu.actions if a[0] != 'separator']), 12)
+        labels = [a[0] for a in menu.actions]
+        self.assertEqual(labels[labels.index('貼り付け') + 1:labels.index('貼り付け') + 3], ['separator', '宝箱から探索'])
+        next(cb for label, cb in menu.actions if label == '宝箱から探索')(True)
+        holder.perform_filesystem_context_action.assert_called_once_with('treasure_explore', 'C:/x', 'folder')
+        holder.perform_filesystem_context_action.reset_mock()
         next(cb for label, cb in menu.actions if label == '名前の変更')(True)  # Qt QAction.triggered(bool) must not override action ID
         holder.perform_filesystem_context_action.assert_called_once_with('rename', 'C:/x', 'folder')
         holder.launch_configuration_studio.assert_not_called()

@@ -109,10 +109,13 @@ class _ForgerDesktopShell(QDialog):
 
 
 class OptionSettingsWindow(QDialog):
-    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, show_notice=None, redock_document=None, run_action=None, git_options=None, exp_roots=None, workspace=None, quick_dive_path=None):
+    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, show_notice=None, redock_document=None, run_action=None, git_options=None, exp_roots=None, workspace=None, quick_dive_path=None, treasure_folder=None):
         super().__init__(parent)
         self._workspace_owner = workspace
         self._quick_dive_path = Path(quick_dive_path).resolve() if quick_dive_path else None
+        self._treasure_folder = Path(treasure_folder).resolve() if treasure_folder else None
+        if self._treasure_folder and (self._quick_dive_path or document_path):
+            raise ValueError('宝箱探索は独立した読み取り専用モードです。')
         self._quick_dive_anchor = QCursor.pos() if self._quick_dive_path else None
         self._quick_dive_started = time.monotonic()
         self._quick_dive_polling = False
@@ -173,6 +176,9 @@ class OptionSettingsWindow(QDialog):
             raise RuntimeError('Node.js実行環境がありません。同梱runtime/node/node.exeを確認してください（開発版のみPATH利用可）。')
         if self._document_path:
             self.resize(1100, 820)
+        elif self._treasure_folder:
+            self.setWindowTitle('FRB Treasure Box')
+            self.resize(1100, 740)
         elif not self._quick_dive_path:
             ensure_app_embedding_user_options(state_dir)
         # A dedicated off-the-record browser profile prevents the short-lived
@@ -261,6 +267,9 @@ class OptionSettingsWindow(QDialog):
                 self._process.setProcessEnvironment(env)
         if self._quick_dive_path:
             args += ['--quick-dive', str(self._quick_dive_path)]
+        elif self._treasure_folder:
+            args += ['--treasure-folder', str(self._treasure_folder)]
+        if self._quick_dive_path or self._treasure_folder:
             self._quick_timer = QTimer(self)
             self._quick_timer.setInterval(80)
             self._quick_timer.timeout.connect(self._poll_quick_dive)
@@ -435,7 +444,7 @@ class OptionSettingsWindow(QDialog):
         # remain AirGrid; HTTP(S) destinations open in the system browser.
         # A separate QWebEngineView is a desktop window, not a clipped HTML panel.
         quick = getattr(self, '_quick_dive_path', None)
-        if not (self._document_path or quick) or not self._action_origin or (not request.isUserInitiated() and not (quick and not self._airgrid_windows)):
+        if not (self._document_path or quick or getattr(self, '_treasure_folder', None)) or not self._action_origin or (not request.isUserInitiated() and not (quick and not self._airgrid_windows)):
             return
         url = request.requestedUrl()
         # Markdown Ctrl-click opens a user-initiated HTTP(S) popup. Route it
@@ -912,6 +921,8 @@ class OptionSettingsWindow(QDialog):
                 query['editor_heights'] = json.dumps(self._editor_heights, ensure_ascii=False)
             if self._quick_dive_path:
                 query.update(quick_dive='1', airgrid_native='1')
+            elif self._treasure_folder:
+                query.update(treasure_explore='1', airgrid_native='1')
             self.view.load(QUrl(self._action_origin + '?' + urlencode(query)))
             self.label.setText(str(self._document_path) if self._document_path else 'User設定は保存後に反映されます。Launchの再起動が必要な項目があります。')
 
@@ -920,7 +931,7 @@ class OptionSettingsWindow(QDialog):
             return
         if not self._quick_dive_ready and not self._airgrid_windows and time.monotonic() - self._quick_dive_started > 45 and not self.isVisible():
             self._quick_timer.stop()
-            self._show_notice(QMessageBox.Icon.Warning, 'FRB ちょい掘り！', '探索画面を起動できませんでした。', owner=self.parentWidget())
+            self._show_notice(QMessageBox.Icon.Warning, 'FRB Treasure Box' if getattr(self, '_treasure_folder', None) else 'FRB ちょい掘り！', '探索画面を起動できませんでした。', owner=self.parentWidget())
             self.close()
             return
         if not self._action_origin:
@@ -945,8 +956,13 @@ class OptionSettingsWindow(QDialog):
             if isinstance(state.get('text'), str):
                 QGuiApplication.clipboard().setText(state['text'])
             elif state.get('error'):
-                self._show_notice(QMessageBox.Icon.Warning, 'FRB ちょい掘り！', str(state['error']), owner=self.parentWidget())
+                self._show_notice(QMessageBox.Icon.Warning, 'FRB Treasure Box' if getattr(self, '_treasure_folder', None) else 'FRB ちょい掘り！', str(state['error']), owner=self.parentWidget())
             self.close()
+        elif getattr(self, '_treasure_folder', None) and state.get('ready') and not self.isVisible():
+            self.label.hide()
+            self.show()
+            self.raise_()
+            self.activateWindow()
         elif state.get('fallback') and not self.isVisible():
             self.setWindowTitle('FRB ちょい掘り！')
             self.label.hide()
@@ -965,7 +981,9 @@ class OptionSettingsWindow(QDialog):
             self.label.setText('Generic Editor: '+message[:400])
 
     def reject(self):
-        if self._document_path and not self._close_approved:
+        if getattr(self, '_treasure_folder', None) and not getattr(self, '_treasure_close_in_progress', False):
+            self.close()  # native Escape must run the host cleanup too
+        elif self._document_path and not self._close_approved:
             self.close()
         else:
             super().reject()
@@ -1003,7 +1021,7 @@ class OptionSettingsWindow(QDialog):
             self._close_pending = False
 
     def closeEvent(self,event):
-        if getattr(self, '_quick_dive_path', None):
+        if getattr(self, '_quick_dive_path', None) or getattr(self, '_treasure_folder', None):
             self._quick_timer.stop()
             self._airgrid_dismiss_timer.stop()
         if getattr(self, '_action_pending', False):
@@ -1022,7 +1040,15 @@ class OptionSettingsWindow(QDialog):
             if not self._process.waitForFinished(1500):
                 self._process.kill()
                 self._process.waitForFinished(1000)
-        super().closeEvent(event)
+        # QDialog.closeEvent invokes the virtual reject().  For Treasure,
+        # reject normally routes Escape through close() to release the host.
+        # During closeEvent that would re-enter QWidget.close and leave the
+        # dialog visible after its web content and server have disappeared.
+        self._treasure_close_in_progress = True
+        try:
+            super().closeEvent(event)
+        finally:
+            self._treasure_close_in_progress = False
         if self._desktop_shell is not None:
             shell = self._desktop_shell
             self._desktop_shell = None

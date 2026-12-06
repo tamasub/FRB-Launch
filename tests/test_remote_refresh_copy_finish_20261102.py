@@ -28,8 +28,8 @@ def isolated(source, cls, name, namespace):
 def test_shared_folder_menu_declares_exact_requested_label():
     menus = load_context_menus(ROOT / 'config/context_menu_options.json')
     items = [(x['action_id'],x['title']) for x in menus['folder'] if x.get('action_id')]
-    assert items[0:4] == [('copy','コピー'),('cut','切り取り'),
-                          ('paste','貼り付け'),('refresh_directory','最新の情報に更新')]
+    assert items[0:5] == [('copy','コピー'),('cut','切り取り'),
+                          ('paste','貼り付け'),('treasure_explore','宝箱から探索'),('refresh_directory','最新の情報に更新')]
     assert sum(key == 'refresh_directory' for key, _ in items) == 1
 
 

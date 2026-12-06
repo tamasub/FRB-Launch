@@ -113,6 +113,13 @@
         "title": "貼り付け"
       },
       {
+        "type": "separator"
+      },
+      {
+        "action_id": "treasure_explore",
+        "title": "宝箱から探索"
+      },
+      {
         "action_id": "refresh_directory",
         "title": "最新の情報に更新"
       },

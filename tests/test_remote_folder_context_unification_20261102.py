@@ -108,7 +108,7 @@ def test_full_folder_menu_uses_same_json_order_and_compact_width(tmp_path):
     menu, _events = build_menu(tmp_path)
     titles=[a.title for a in menu.actions() if not a.isSeparator()]
     assert titles == [
-        'Filesリスト', 'コピー', '切り取り', '貼り付け',
+        'Filesリスト', 'コピー', '切り取り', '貼り付け', '宝箱から探索',
         '最新の情報に更新', 'エクスプローラで開く', 'ターミナルで開く',
         'パスのコピー','クラウドリンクのコピー',
         '削除（ごみ箱へ）', '名前の変更', 'プロパティー'

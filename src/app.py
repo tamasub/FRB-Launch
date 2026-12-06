@@ -13954,9 +13954,12 @@ class Launcher(QWidget):
         # floating Remote is hidden. Files Exp's physical folder menu does not.
 
         # Context definitions determine order, labels and grouping.  The
-        # special New submenu follows Paste, and Filesリスト stays above them.
+        # special New submenu follows Paste / Treasure, and Filesリスト stays above them.
         # There must never be an alternate Remote-only copy/delete implementation.
-        for definition in visible_context_entries(definitions):
+        folder_entries = visible_context_entries(definitions)
+        folder_ids = [d['action_id'] for d in folder_entries if d.get('action_id')]
+        new_after = 'treasure_explore' if 'paste' in folder_ids and 'treasure_explore' in folder_ids and folder_ids.index('treasure_explore') == folder_ids.index('paste') + 1 else 'paste'
+        for definition in folder_entries:
             if definition.get('type') == 'separator':
                 menu.addSeparator()
                 continue
@@ -14024,7 +14027,7 @@ class Launcher(QWidget):
                     self.perform_filesystem_context_action(a, p, 'folder'))
             action.setIcon(context_action_icon(action_id))
             action.setIconVisibleInMenu(True)
-            if action_id == 'paste':
+            if action_id == new_after:
                 menu.addSeparator()
                 if explicit_target is None:
                     new_submenu = self.expanded_view.add_lane_new_submenu(menu)
@@ -14236,7 +14239,7 @@ class Launcher(QWidget):
                        and not (d['action_id'] == 'commander_run' and
                                 companion_viewdef(path) is None)
                        and not (d['action_id'] == 'extract_all' and Path(path).suffix.casefold() != '.zip')
-                       and not (d['action_id'] == 'quick_dive' and Path(path).suffix.casefold() not in ('.json', '.md'))}
+                       and not (d['action_id'] == 'quick_dive' and Path(path).suffix.casefold() not in ('.json', '.md', '.db', '.sqlite', '.sqlite3'))}
             if search_result:
                 # Search is a navigation/lookup surface, not a file editor.
                 # Keep menu labels/order configured in JSON while suppressing
@@ -14252,6 +14255,8 @@ class Launcher(QWidget):
                 action.setIconVisibleInMenu(True)
                 if definitions:
                     menu.addSeparator()
+            definition_ids = [d['action_id'] for d in definitions if d.get('action_id')]
+            new_after = 'treasure_explore' if 'paste' in definition_ids and 'treasure_explore' in definition_ids and definition_ids.index('treasure_explore') == definition_ids.index('paste') + 1 else 'paste'
             for definition in definitions:
                 if definition.get('type') == 'separator':
                     menu.addSeparator()
@@ -14272,16 +14277,6 @@ class Launcher(QWidget):
                         self._paste_from_context_menu(parent, target_folder=clicked)
                         if clicked is not None else self._paste_from_context_menu(parent))
                     action.setEnabled(self._context_paste_enabled(context_parent))
-                    if (origin == 'folder' and not search_result
-                            and selected_paths is not None):
-                        # The Files list and its blank background present
-                        # one consistent folder menu (including New).  Here
-                        # the explicit clicked folder owns the creation.
-                        menu.addSeparator()
-                        new_submenu = self.expanded_view.add_lane_new_submenu(
-                            menu, target_directory=str(path))
-                        if new_submenu is not None:
-                            menu.new_submenu_action = new_submenu.menuAction()
                 elif action_id == 'rename' and getattr(context_parent, 'remote_folder_navigation', False):
                     # Remote's actual folder/file list is NOT a search result.
                     # Keep the same JSON-defined rename position as Files.
@@ -14310,6 +14305,17 @@ class Launcher(QWidget):
                     action = menu.addAction(definition['title'],
                         lambda checked=False, a=action_id, p=path, k=origin:
                         self.perform_filesystem_context_action(a, p, k))
+                if action_id == new_after:
+                    if (origin == 'folder' and not search_result
+                            and selected_paths is not None):
+                        # The Files list and its blank background present
+                        # one consistent folder menu (including New).  Here
+                        # the explicit clicked folder owns the creation.
+                        menu.addSeparator()
+                        new_submenu = self.expanded_view.add_lane_new_submenu(
+                            menu, target_directory=str(path))
+                        if new_submenu is not None:
+                            menu.new_submenu_action = new_submenu.menuAction()
                 if action is not None:
                     if origin == 'folder' and action_id in ('cut', 'delete'):
                         action.setEnabled(self.can_delete_remote_folder(path))
@@ -14677,8 +14683,12 @@ class Launcher(QWidget):
             reset = getattr(self, '_clear_previous_paste_feedback', None)
             if callable(reset):
                 reset()
+            if action_id == 'treasure_explore':
+                if kind == 'folder':
+                    QTimer.singleShot(0, lambda p=path: self.open_treasure_explorer(p))
+                return
             if action_id == 'quick_dive':
-                if kind == 'file' and path.suffix.casefold() in ('.json', '.md'):
+                if kind == 'file' and path.suffix.casefold() in ('.json', '.md', '.db', '.sqlite', '.sqlite3'):
                     QTimer.singleShot(0, lambda p=path: self.open_quick_dive(p))
                 return
             if action_id in ('copy', 'cut'):
@@ -15234,6 +15244,28 @@ class Launcher(QWidget):
             dialog.destroyed.connect(forget)
         except Exception as exc:
             self.error('ちょい掘り！を起動できません: ' + str(exc))
+
+    def open_treasure_explorer(self, folder):
+        try:
+            from option_settings_window import OptionSettingsWindow
+            target = Path(folder).resolve(strict=True)
+            if not target.is_dir():
+                raise ValueError('フォルダーを指定してください。')
+            old = getattr(self, '_quick_dive_window', None)
+            if old is not None:
+                old.close()
+            dialog = OptionSettingsWindow(LAUNCH_HOME, STATE,
+                studio_root=self.expander().values.get('studio_root', ''), parent=self,
+                theme=self.color_theme, confirm_close=self.ask_remote_confirmation,
+                show_notice=self.show_launch_notice, treasure_folder=target)
+            self._quick_dive_window = dialog
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            def forget(*_):
+                if getattr(self, '_quick_dive_window', None) is dialog:
+                    self._quick_dive_window = None
+            dialog.destroyed.connect(forget)
+        except Exception as exc:
+            self.error('宝箱から探索を起動できません: ' + str(exc))
 
     def open_generic_document(self, filename, *, dock=False):
         from option_settings_window import OptionSettingsWindow
