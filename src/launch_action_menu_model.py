@@ -15,6 +15,7 @@ LAUNCH_ACTIONS = (
     ('breadcrumb_history', 'パンくず履歴を表示', 'Ctrl+G', True),
     ('folder_search_history', 'フォルダ検索履歴を表示', 'Ctrl+H', True),
     ('launch_settings', '設定を表示', 'Ctrl+I', False),
+    ('treasure_explore', '宝箱から探索', '登録済みデータソースを探索', False),
 )
 
 

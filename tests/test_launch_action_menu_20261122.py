@@ -60,13 +60,14 @@ def test_physical_ctrl_menu_recognizes_pyside6_enums_and_never_hijacks_plain_men
     assert not is_ctrl_menu_key(0x46, Mod.Ctrl, 0x46), 'Ctrl+F unchanged'
 
 
-def test_four_stable_actions_and_files_only_guard():
+def test_five_stable_actions_and_files_only_guard():
     assert [name for name, *_ in LAUNCH_ACTIONS] == [
         'launch_search_history', 'breadcrumb_history',
-        'folder_search_history', 'launch_settings']
+        'folder_search_history', 'launch_settings', 'treasure_explore']
     assert all(action_is_available(name, True) for name, *_ in LAUNCH_ACTIONS)
     assert action_is_available('launch_search_history', False)
     assert action_is_available('launch_settings', False)
+    assert action_is_available('treasure_explore', False)
     assert not action_is_available('breadcrumb_history', False)
     assert not action_is_available('folder_search_history', False)
     assert not action_is_available('unknown', True)
@@ -121,16 +122,19 @@ def test_actions_call_existing_owners_no_synthetic_key_replay():
               show_middle_search_history=lambda: calls.append('H') or True)
     launcher = NS(expanded_view=view,
                   show_history_popup=lambda: calls.append('history'),
-                  open_theme_menu=lambda: calls.append('I'))
+                  open_theme_menu=lambda: calls.append('I'),
+                  open_treasure_explorer=lambda: calls.append('treasure'))
     execute = method_from('app.py', 'execute_launch_action', {
         'action_is_available': action_is_available})
     for action_id, *_ in LAUNCH_ACTIONS:
         assert execute(launcher, action_id)
-    assert calls == ['history', 'G', 'H', 'I']
+    assert calls == ['history', 'G', 'H', 'I', 'treasure']
     view._workspace_mode = 'browser'
     assert not execute(launcher, 'breadcrumb_history')
     assert not execute(launcher, 'folder_search_history')
     assert not execute(launcher, 'unknown')
+    assert execute(launcher, 'treasure_explore')
+    assert calls[-1] == 'treasure'
 
 
 def test_launch_action_menu_qss_keeps_transparent_corners_and_symmetric_padding():

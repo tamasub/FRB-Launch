@@ -3967,7 +3967,7 @@ class Launcher(QWidget):
                                          min(30, max(0, anchor.height() - 1))))
 
     def open_launch_action_menu(self, *, source=None):
-        """Ctrl+Menu: v0.1 keyboard-first, fixed four-item Launch menu.
+        """Ctrl+Menu: v0.1 keyboard-first, fixed Launch action menu.
 
         A single action ID is the common dispatch point. Never synthesize
         Ctrl+F/G/H/I keystrokes; their existing owning methods are reused.
@@ -4043,6 +4043,8 @@ class Launcher(QWidget):
             return bool(view.show_middle_search_history())
         elif action_id == 'launch_settings':
             self.open_theme_menu()
+        elif action_id == 'treasure_explore':
+            self.open_treasure_explorer()
         else:
             return False
         return True
@@ -7458,6 +7460,14 @@ class Launcher(QWidget):
         target = virtual_studio_target(identity, self.pages, self.authored_items)
         menu = self._create_files_context_menu(self)
         menu.addSection('Launch JSON（Studio管理）' if target else 'Launch JSON（参照専用）')
+        if list_context:
+            # Virtual Launch folders have no physical path. Use the same
+            # global Treasure action as Ctrl+Menu, not a fake folder target.
+            treasure = menu.addAction('宝箱から探索')
+            treasure.setIcon(context_action_icon('treasure_explore'))
+            treasure.triggered.connect(
+                lambda checked=False: QTimer.singleShot(0, lambda: self.execute_launch_action('treasure_explore')))
+            menu.addSeparator()
         selected_unregister = self._selected_launch_json_items(identity) if target and target['kind'] == 'item' else []
         if target is not None:
             target_row = next((r for r in self.authored_items
@@ -15245,10 +15255,15 @@ class Launcher(QWidget):
         except Exception as exc:
             self.error('ちょい掘り！を起動できません: ' + str(exc))
 
-    def open_treasure_explorer(self, folder):
+    def open_treasure_explorer(self, folder=None):
+        """Open the same read-only explorer from folder or global menus.
+
+        The existing host needs a valid directory for its mode contract;
+        treasure sources themselves are independent of that directory.
+        """
         try:
             from option_settings_window import OptionSettingsWindow
-            target = Path(folder).resolve(strict=True)
+            target = Path(LAUNCH_HOME if folder is None else folder).resolve(strict=True)
             if not target.is_dir():
                 raise ValueError('フォルダーを指定してください。')
             old = getattr(self, '_quick_dive_window', None)
