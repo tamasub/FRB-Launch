@@ -54,6 +54,7 @@
         "direction": "desc"
       },
       "table": "",
+      "explorer_view_def_id": "",
       "row_actions": [
         {
           "view_def_id": "explorer_row_action",
@@ -118,6 +119,7 @@
                       "direction": "desc"
                     },
                     "table": "",
+                    "explorer_view_def_id": "",
                     "row_actions": []
                   }
                 }
@@ -161,23 +163,35 @@
                 {
                   "field": "data_type",
                   "caption": "Data Type",
-                  "type": "text",
+                  "type": "select",
                   "edit": {
                     "required": true
-                  }
+                  },
+                  "options": [
+                    "qiita_articles",
+                    "sqlite_table"
+                  ]
                 },
                 {
                   "field": "table",
                   "caption": "Table / View (SQLite)",
-                  "type": "text"
+                  "type": "text",
+                  "edit": {
+                    "required": false
+                  }
                 },
                 {
                   "field": "output_template",
                   "caption": "Output Template",
                   "type": "text",
                   "edit": {
-                    "required": true
+                    "required": false
                   }
+                },
+                {
+                  "field": "explorer_view_def_id",
+                  "caption": "探索ViewDef ID（任意）",
+                  "type": "text"
                 },
                 {
                   "field": "columns",

@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "type_defaults": {"integer":"integer","decimal":"decimal","number":"decimal","date":"date","datetime":"datetime","time":"time","text":"raw","boolean":"raw"},
+  "formats": {
+    "raw":{"caption":"変換なし","kind":"raw"},
+    "integer":{"caption":"整数（カンマ）","kind":"number","digits":0,"grouping":true},
+    "decimal":{"caption":"数値（カンマ・小数2桁まで）","kind":"number","digits":2,"grouping":true},
+    "percent":{"caption":"割合（%）","kind":"number","digits":2,"scale":100,"suffix":"%","grouping":true},
+    "date":{"caption":"YYYY/MM/DD","kind":"date"},
+    "datetime":{"caption":"YYYY/MM/DD HH:mm:ss","kind":"datetime","time_zone":"Asia/Tokyo"},
+    "time":{"caption":"HH:mm:ss","kind":"time"},
+    "duration_hms":{"caption":"経過時間 H:mm:ss（入力：秒）","kind":"duration_hms"},
+    "duration_hours":{"caption":"経過時間（h）","kind":"number","divisor":3600,"digits":2,"fixed":true,"suffix":" h","grouping":true},
+    "duration_minutes":{"caption":"経過時間（min）","kind":"number","divisor":60,"digits":1,"fixed":true,"suffix":" min","grouping":true},
+    "duration_seconds":{"caption":"経過時間（s）","kind":"number","digits":2,"suffix":" s","grouping":true}
+  }
+}

@@ -3,7 +3,7 @@
   "forger_image_config": "",
   "image_publish": {
     "repository_path": "F:/FRB",
-    "image_directory": "FRB_Images",
+    "image_directory": "Images",
     "remote": "origin",
     "branch": "main"
   }

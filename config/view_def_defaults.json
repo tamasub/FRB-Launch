@@ -1,0 +1,7 @@
+{
+  "schema_version":"1.0",
+  "grid": {
+    "column_width":{"minimum":60,"maximum":400,"padding":24,"header_extra":18,"sample_rows":100,"manual_minimum":60,"manual_maximum":1600,"empty_width":100},
+    "type_defaults":{"number":{"align":"right"},"integer":{"align":"right"},"decimal":{"align":"right"},"text":{"align":"left"},"date":{"align":"center"},"datetime":{"align":"center"},"boolean":{"align":"center","width":60},"time":{"align":"center"}}
+  }
+}

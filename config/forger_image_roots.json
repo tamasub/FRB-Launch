@@ -1,7 +1,7 @@
 {
   "variables": {},
   "image_roots": {
-    "images_Root_FRB_Images": "F:/FRB/FRB_Images"
+    "images_Root_FRB_Images": "F:/FRB/Images"
   },
   "default_image_root": "images_Root_FRB_Images"
 }
