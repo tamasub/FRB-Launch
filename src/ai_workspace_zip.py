@@ -17,6 +17,7 @@ STUDIO_COMPONENT_PATHS = (
     'tests/option_settings', 'tests/change_core', 'tests/definition', 'tests/search',
     'wwwroot/js/responsibilities', 'wwwroot/js/services',
     'wwwroot/js/runtime/tree_model.js', 'wwwroot/js/ui/studio_smart_search_editor.js',
+    'wwwroot/js/ui/studio_smart_search_help.js',
     'wwwroot/js/lib/marked.min.js', 'wwwroot/js/lib/purify.min.js',
     'data/json/config',
     'data/json/00_rules/frb_foundation_rules_data_v0_1.json',
@@ -57,6 +58,7 @@ REQUIRED_STUDIO = ('components/generic_editor/editor.js', 'components/generic_ed
                    'wwwroot/js/services/definition/runtime_field_definition_validation.js',
                    'wwwroot/js/responsibilities/smart_search_engine.js',
                    'wwwroot/js/ui/studio_smart_search_editor.js',
+                   'wwwroot/js/ui/studio_smart_search_help.js',
                    'data/json/config/validation_type_registry_v0_1.json',
                    'defs/document/frb_document_view_def_v0_1.json')
 
