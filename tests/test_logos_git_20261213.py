@@ -52,7 +52,7 @@ def test_expression_intent_and_reuse(tmp_path):
     assert expr.run('ダウンロード.files(拡張子:Zip).最新.名前',None)['rows']==[['新しい.ZIP']]
     assert expr.evaluate('Git.Status(FRB)')==('status',{'repositories':['frb']})
     runner=Mock()
-    for cmd in ['Git.Commit(FRB)','Git.Commit(FRB,FRB).コメント(ダウンロード.files(拡張子:Zip).最新.名前)','Git.Commit(FRB).コメント(ダウンロード.files(拡張子:Pdf).最新.名前)','Git.Push(FRB)','Git.Commit(FRB).コメント(Git.Status(FRB))']:
+    for cmd in ['Git.Commit(FRB)','Git.Commit(FRB,FRB).コメント(ダウンロード.files(拡張子:Zip).最新.名前)','Git.Commit(FRB).コメント(ダウンロード.files(拡張子:Pdf).最新.名前)','Git.Push()','Git.Push(FRB,FRB)','Git.Commit(FRB).コメント(Git.Status(FRB))']:
         with pytest.raises(ValueError): expr.run(cmd,runner)
     runner.assert_not_called()
 
@@ -111,8 +111,10 @@ def test_work_http_and_sample_denial(tmp_path,monkeypatch):
         assert post(h,COMMAND)['rows']==[['mock']]
         runner.assert_called_once_with('ready_commit',{'repositories':['frb','launch','studio'],'message':'新しい.ZIP'})
         with pytest.raises(HTTPError):post(sample,COMMAND)
-        with pytest.raises(HTTPError):post(h,'Git.Push(FRB)')
-        assert runner.call_count==1
+        assert post(h,'Git.Push(FRB)')['rows']==[['mock']]
+        runner.assert_called_with('ready_push',{'repositories':['frb']})
+        with pytest.raises(HTTPError):post(sample,'Git.Push(FRB)')
+        assert runner.call_count==2
     finally:h.close();sample.close()
 
 
@@ -133,3 +135,53 @@ def test_single_confirmation_cancel_and_all_clean(repos):
     committed=execute_confirmed(plan,'zip',confirm=confirm,execute=execute)
     confirm.assert_called_once();execute.assert_called_once()
     assert [r[1] for r in committed['rows']]==['成功']*3
+
+
+def test_push_real_local_remotes(repos,tmp_path):
+    from logos_git import prepare_push,push_sections,run_push_batch,execute_push_confirmed
+    config,paths=repos
+    remotes=[]
+    for i,p in enumerate(paths):
+        remote=tmp_path/f'bare{i}';git(tmp_path,'init','--bare','-q',str(remote));remotes.append(remote)
+        git(p,'remote','add','origin',str(remote));branch=git(p,'branch','--show-current');git(p,'push','-u','origin',branch)
+        if i!=1:
+            (p/'a.txt').write_text('updated');git(p,'commit','-qam','update')
+    ids=['frb','launch','studio'];plan=prepare_push(config,ids);validate_sections(push_sections(plan))
+    confirm=Mock(return_value=False);execute=Mock()
+    assert execute_push_confirmed(plan,confirm=confirm,execute=execute)['outcome']=='cancelled';confirm.assert_called_once();execute.assert_not_called()
+    confirm.reset_mock();confirm.return_value=True;execute.side_effect=lambda:run_push_batch(config,plan)
+    output=execute_push_confirmed(plan,confirm=confirm,execute=execute);confirm.assert_called_once();execute.assert_called_once()
+    assert [r[1] for r in output['rows']]==['成功','スキップ','成功'],output
+    for p,remote in zip(paths,remotes):assert git(remote,'rev-parse','refs/heads/'+git(p,'branch','--show-current'))==git(p,'rev-parse','HEAD')
+    # Stale confirmation never sends a newly created commit.
+    plan=prepare_push(config,ids);(paths[0]/'a.txt').write_text('stale');git(paths[0],'commit','-qam','stale')
+    with pytest.raises(ValueError,match='確認後'):run_push_batch(config,plan)
+    assert git(remotes[0],'rev-parse','refs/heads/'+git(paths[0],'branch','--show-current'))!=git(paths[0],'rev-parse','HEAD')
+
+
+def test_push_no_upstream(repos):
+    from logos_git import prepare_push
+    config,paths=repos
+    with pytest.raises((ValueError,RuntimeError)):prepare_push(config,['frb'])
+
+
+def test_command_history_persistence(tmp_path):
+    from logos.engine.command_history import CommandHistory
+    path=tmp_path/'user'/'logos_history.json'; h=CommandHistory(path)
+    h.add('history','Git.Push(FRB)');h.add('history','Git.Status(FRB)');h.add('history','Git.Push(FRB)');h.add('favorites','Git.Status(FRB)')
+    assert CommandHistory(path).read()=={'history':['Git.Push(FRB)','Git.Status(FRB)'],'favorites':['Git.Status(FRB)']}
+
+
+def test_history_http_restart(tmp_path):
+    def post(host,route,payload):
+        with urlopen(Request(host.url+route,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'}),timeout=5) as r:return json.load(r)
+    h=open_host(LAUNCH,tmp_path)
+    try:
+        post(h,'api/history',{'kind':'favorites','command':'Git.Push(FRB)'})
+        post(h,'api/run',{'command':'ブログ.Qiita.全記事.一覧表示(タイトル)'})
+    finally:h.close()
+    h=open_host(LAUNCH,tmp_path)
+    try:
+        with urlopen(h.url+'api/history',timeout=5) as r:data=json.load(r)
+        assert data=={'favorites':['Git.Push(FRB)'],'history':['ブログ.Qiita.全記事.一覧表示(タイトル)']}
+    finally:h.close()

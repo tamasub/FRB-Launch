@@ -52,12 +52,12 @@ def open_host(home, state, configured=None, *, real=False, git_runner=None):
     home, state = Path(home), Path(state)
     module = load_container(find_container(home, configured))
     if not real and git_runner is None:
-        return module.ConsoleHost(home/'config')
+        return module.ConsoleHost(home/'config', history_path=state/'UserConfig/logos_history.json')
     if git_runner is not None:
         def lazy_source(value, params):
             return qiita_source_for_launch(home, state)(value, params)
-        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner)
-    return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用')
+        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json')
+    return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用', history_path=state/'UserConfig/logos_history.json')
 
 
 def qiita_source_for_launch(home, state):
@@ -127,7 +127,7 @@ def create_git_bridge(launcher, config):
     from PySide6.QtCore import QObject, Signal, Qt
     from PySide6.QtWidgets import QMessageBox
     from processing_display import processing_display, MESSAGE
-    from logos_git import prepare, run_batch, result, execute_confirmed
+    from logos_git import prepare, run_batch, result, execute_confirmed, prepare_push, run_push_batch, execute_push_confirmed
     from script_execution import ScriptResult
     from log_manager import capture_run, write_raw
     from time import monotonic
@@ -169,29 +169,31 @@ def create_git_bridge(launcher, config):
                 controller._action_running = locked = True
                 intent = job['intent']
                 display = processing_display()
-                rows = display.run_background(lambda: prepare(config,intent['repositories']), MESSAGE, verb='Gitの変更内容を確認中', parent=self.owner)
+                push = job['kind']=='ready_push'
+                action = 'Git Push' if push else 'Git Commit'
+                rows = display.run_background(lambda: (prepare_push if push else prepare)(config,intent['repositories']), MESSAGE, verb='Gitの対象を確認中', parent=self.owner)
                 if job['kind']=='status':
                     job['result']=result([[r['name'], str(len(r['changes'])), '\n'.join(r['changes'])] for r in rows], '✓ 実行完了（読み取りのみ）','success')
                     job['result']['columns']=['リポジトリ','変更件数','変更候補']
                     return
-                message=intent['message']
+                message=intent.get('message','')
                 def confirm(dialog_sections):
-                    return launcher.ask_remote_confirmation('Git Commit — 一括実行確認','指定した全対象をまとめてコミットしますか？',sections=dialog_sections,owner=self.owner,warning=True,yes_text='Git Commit',no_text='キャンセル')==QMessageBox.StandardButton.Yes
+                    return launcher.ask_remote_confirmation(action+' — 一括実行確認', '指定した全対象をまとめて'+('Push' if push else 'コミット')+'しますか？',sections=dialog_sections,owner=self.owner,warning=True,yes_text=action,no_text='キャンセル')==QMessageBox.StandardButton.Yes
                 start=monotonic()
                 def work(report):
                     with capture_run(controller.log_dir,retention_days=controller._retention_days()) as (path,stream):
-                        write_raw(stream,('Git Commit: '+message+'\n').encode('utf8'))
-                        try: response=run_batch(config,rows,message,report)
+                        write_raw(stream,(action+': '+message+'\n').encode('utf8'))
+                        try: response=run_push_batch(config,rows,report) if push else run_batch(config,rows,message,report)
                         except Exception as exc:
-                            response=result([[r['name'],'未実行',str(exc)] for r in rows],'Gitコミット一括処理失敗','error')
+                            response=result([[r['name'],'未実行',str(exc)] for r in rows],action+'一括処理失敗','error')
                         detail='\n'.join(' | '.join(r) for r in response['rows'])
                         write_raw(stream,detail.encode('utf8'))
                     return response, ScriptResult(Path(__file__),0 if response['outcome']=='success' else 1,monotonic()-start,path,message=response['completion'],detail=detail,source='FRB Logos')
                 def execute():
-                    response, completion=display.run_reported(work,verb='Gitコミット',parent=self.owner,source='FRB Logos',modeless=False)
+                    response, completion=display.run_reported(work,verb=action,parent=self.owner,source='FRB Logos',modeless=False)
                     controller.notify(completion)
                     return response
-                job['result']=execute_confirmed(rows,message,confirm=confirm,execute=execute)
+                job['result']=execute_push_confirmed(rows,confirm=confirm,execute=execute) if push else execute_confirmed(rows,message,confirm=confirm,execute=execute)
             except Exception as exc:
                 job['error']=exc
             finally:
