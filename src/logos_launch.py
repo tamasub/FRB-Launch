@@ -8,6 +8,7 @@ import json
 import http.server
 import secrets
 import threading
+from threading import Event, Lock
 import urllib.request
 from runtime_paths import portable_runtime
 
@@ -47,11 +48,19 @@ def load_container(path):
         raise
 
 
-def open_host(home, state, configured=None, *, real=False):
+def open_host(home, state, configured=None, *, real=False, git_runner=None):
     home, state = Path(home), Path(state)
     module = load_container(find_container(home, configured))
-    if not real:
+    if not real and git_runner is None:
         return module.ConsoleHost(home/'config')
+    if git_runner is not None:
+        def lazy_source(value, params):
+            return qiita_source_for_launch(home, state)(value, params)
+        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner)
+    return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用')
+
+
+def qiita_source_for_launch(home, state):
     # Use the same CLI default credential selection as the existing blog publisher.
     from blog.clients import Qiita
     config = {}
@@ -64,10 +73,10 @@ def open_host(home, state, configured=None, *, real=False):
     except Exception:
         raise RuntimeError('Qiita CLIの既定認証情報を確認してください。') from None
     console = importlib.import_module(PACKAGE + '.run_console')
-    return module.ConsoleHost(home/'config', console.qiita_source(client.token), 'Qiita実データ・読み取り専用')
+    return console.qiita_source(client.token)
 
 
-def create_window(host, on_closed, settings=None, *, real=False):
+def create_window(host, on_closed, settings=None, *, real=False, bridge=None):
     from PySide6.QtCore import QUrl, Qt, QByteArray
     from PySide6.QtWidgets import QMainWindow
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -77,16 +86,22 @@ def create_window(host, on_closed, settings=None, *, real=False):
         def acceptNavigationRequest(self, url, kind, main):
             return url.toString().startswith(host.url)
 
-    key = "logos/geometry/" + ("real" if real else "sample")
+    key = "logos/geometry/" + ("work" if bridge is not None else "real" if real else "sample")
 
     class Window(QMainWindow):
         def closeEvent(self, event):
+            if bridge is not None and not bridge.stop():
+                event.ignore()
+                return
             if settings is not None:
                 settings.setValue(key, self.saveGeometry())
                 settings.sync()
             self.view.stop()
             host.close()
             on_closed(self)
+            if bridge is not None:
+                bridge.owner=None
+                bridge.deleteLater()
             super().closeEvent(event)
 
     window = Window()
@@ -102,5 +117,85 @@ def create_window(host, on_closed, settings=None, *, real=False):
     window.page = Page(window.profile, window.view)
     window.view.setPage(window.page)
     window.setCentralWidget(window.view)
+    if bridge is not None: bridge.owner = window
     window.view.setUrl(QUrl(host.url))
     return window
+
+
+def create_git_bridge(launcher, config):
+    """HTTP worker requests native GUI authorization; never accepts browser approval."""
+    from PySide6.QtCore import QObject, Signal, Qt
+    from PySide6.QtWidgets import QMessageBox
+    from processing_display import processing_display, MESSAGE
+    from logos_git import prepare, run_batch, result, execute_confirmed
+    from script_execution import ScriptResult
+    from log_manager import capture_run, write_raw
+    from time import monotonic
+
+    class Bridge(QObject):
+        requested = Signal(object)
+
+        def __init__(self):
+            super().__init__(launcher)
+            self.owner = None
+            self.lock = Lock()
+            self.busy = False
+            self.closed = False
+            self.requested.connect(self.execute, Qt.ConnectionType.QueuedConnection)
+
+        def stop(self):
+            with self.lock:
+                if self.busy: return False
+                self.closed = True
+                return True
+
+        def call(self, kind, intent):
+            event = Event()
+            job = {'kind': kind, 'intent': intent, 'done': event}
+            with self.lock:
+                if self.closed or self.busy: raise RuntimeError('Consoleが終了済み、または処理中です')
+                self.busy = True
+            self.requested.emit(job)
+            event.wait()
+            if 'error' in job: raise job['error']
+            return job['result']
+
+        def execute(self, job):
+            locked = False
+            try:
+                controller = launcher.script_completion_controller()
+                if controller._action_running or getattr(controller,'_forge_request_running',False):
+                    raise RuntimeError('別の処理が実行中です')
+                controller._action_running = locked = True
+                intent = job['intent']
+                display = processing_display()
+                rows = display.run_background(lambda: prepare(config,intent['repositories']), MESSAGE, verb='Gitの変更内容を確認中', parent=self.owner)
+                if job['kind']=='status':
+                    job['result']=result([[r['name'], str(len(r['changes'])), '\n'.join(r['changes'])] for r in rows], '✓ 実行完了（読み取りのみ）','success')
+                    job['result']['columns']=['リポジトリ','変更件数','変更候補']
+                    return
+                message=intent['message']
+                def confirm(dialog_sections):
+                    return launcher.ask_remote_confirmation('Git Commit — 一括実行確認','指定した全対象をまとめてコミットしますか？',sections=dialog_sections,owner=self.owner,warning=True,yes_text='Git Commit',no_text='キャンセル')==QMessageBox.StandardButton.Yes
+                start=monotonic()
+                def work(report):
+                    with capture_run(controller.log_dir,retention_days=controller._retention_days()) as (path,stream):
+                        write_raw(stream,('Git Commit: '+message+'\n').encode('utf8'))
+                        try: response=run_batch(config,rows,message,report)
+                        except Exception as exc:
+                            response=result([[r['name'],'未実行',str(exc)] for r in rows],'Gitコミット一括処理失敗','error')
+                        detail='\n'.join(' | '.join(r) for r in response['rows'])
+                        write_raw(stream,detail.encode('utf8'))
+                    return response, ScriptResult(Path(__file__),0 if response['outcome']=='success' else 1,monotonic()-start,path,message=response['completion'],detail=detail,source='FRB Logos')
+                def execute():
+                    response, completion=display.run_reported(work,verb='Gitコミット',parent=self.owner,source='FRB Logos',modeless=False)
+                    controller.notify(completion)
+                    return response
+                job['result']=execute_confirmed(rows,message,confirm=confirm,execute=execute)
+            except Exception as exc:
+                job['error']=exc
+            finally:
+                if locked: controller._action_running=False
+                with self.lock: self.busy=False
+                job['done'].set()
+    return Bridge()

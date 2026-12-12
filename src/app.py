@@ -3709,6 +3709,7 @@ class Launcher(QWidget):
         traymenu = QMenu(self)
         traymenu.addAction('開く', self.summon)
         logos_menu = traymenu.addMenu('FRB Logos Console')
+        logos_menu.addAction('業務Console', lambda: self.open_logos_console(work=True))
         logos_menu.addAction('サンプルデータ', lambda: self.open_logos_console(False))
         logos_menu.addAction('Qiita実データ（読み取り専用）', lambda: self.open_logos_console(True))
         traymenu.addAction('設定フォルダーを開く', lambda:self.open_target(str(CONFIG.parent)))
@@ -7014,7 +7015,7 @@ class Launcher(QWidget):
         if node is None:
             return False
         try:
-            ids = [child['item_id'] for child in self.launch_sort.children(node)]
+            ids = [child['item_id'] for child in self.launch_sort.children(node) if child.get('runtime_catalog') != 'logos_console']
             root = studio_core_root(LAUNCH_HOME, self.expander().values.get('studio_root', ''))
             expected_mtime = self.mtime
             protected = self._launch_copy_protected()
@@ -9622,6 +9623,8 @@ class Launcher(QWidget):
             Expander(fresh)  # Validate timezone before swapping the active data.
             self.data=browser_bookmarks.attach(installed_apps.attach(fresh,self.app_records),
                                                self.bookmark_browser,self.bookmark_profiles)
+            from logos_menu import attach as attach_logos
+            self.data=attach_logos(self.data)
             # Keep the *original* DataJSON rows separate from runtime-merged
             # apps/bookmarks. self.data['items'] is never an authority for
             # deciding what Studio may edit.
@@ -11128,8 +11131,12 @@ class Launcher(QWidget):
 
     def persist_order(self, ids, page, parent, selected):
         try:
+            from logos_menu import ITEM_ID, attach as attach_logos
+            authored_ids={r['item_id'] for r in self.authored_items}
+            ids=[i for i in ids if i != ITEM_ID or i in authored_ids]
             self.data,self.mtime=save_order(CONFIG,self.mtime,page,parent,ids)
-            self.data=browser_bookmarks.attach(installed_apps.attach(self.data,self.app_records),self.bookmark_browser,self.bookmark_profiles)
+            self.authored_items=self.data['items']
+            self.data=attach_logos(browser_bookmarks.attach(installed_apps.attach(self.data,self.app_records),self.bookmark_browser,self.bookmark_profiles))
             self.render()
             for i in range(self.list.topLevelItemCount()):
                 q=self.list.topLevelItem(i)
@@ -15396,6 +15403,8 @@ class Launcher(QWidget):
                 if step.get('launch_browser_profile'):self.open_target(step['launch_target'],step.get('launch_browser',''),step['launch_browser_profile'])
                 elif step.get('launch_browser'):self.open_target(step['launch_target'],step['launch_browser'])
                 else:self.open_target(step['launch_target'])
+            elif kind=='LogosConsole':
+                self.open_logos_console(work=True)
             elif kind=='GenericEditor':
                 self.open_generic_document(step['launch_target'])
             elif kind=='Run':
@@ -15485,29 +15494,33 @@ class Launcher(QWidget):
                     # Qt might already be destroying an individual filter.
                     pass
 
-    def open_logos_console(self, real=False):
-        from logos_launch import open_host, create_window
+    def open_logos_console(self, real=False, *, work=False):
+        from logos_launch import open_host, create_window, create_git_bridge
+        key = 'work' if work else real
         windows = getattr(self, '_logos_windows', None)
         if windows is None:
             windows = self._logos_windows = {}
-        window = windows.get(real)
+        window = windows.get(key)
         if window is not None:
             if window.isMinimized():
                 window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
             window.raise_(); window.activateWindow()
             return
-        host = None
+        host = bridge = None
         try:
-            host = open_host(LAUNCH_HOME, STATE, self.expander().values.get('studio_root', ''), real=real)
+            bridge = create_git_bridge(self, GIT_COMMIT_OPTIONS) if work else None
+            host = open_host(LAUNCH_HOME, STATE, self.expander().values.get('studio_root', ''), real=real, git_runner=bridge.call if bridge else None)
             def closed(window):
-                if windows.get(real) is window:
-                    windows.pop(real, None)
-            window = create_window(host, closed, self.settings, real=real)
-            windows[real] = window
+                if windows.get(key) is window:
+                    windows.pop(key, None)
+            window = create_window(host, closed, self.settings, real=real, bridge=bridge)
+            windows[key] = window
             window.show(); window.raise_(); window.activateWindow()
         except Exception as exc:
             if host is not None:
                 host.close()
+            if bridge is not None and bridge.stop():
+                bridge.deleteLater()
             self.error('FRB Logos Console: ' + str(exc))
 
     def quit(self):
@@ -15523,7 +15536,8 @@ class Launcher(QWidget):
             if view.release_studio_preview() is False:
                 return
         for window in list(getattr(self, '_logos_windows', {}).values()):
-            window.close()
+            if not window.close():
+                return
         self._file_index_cancel.set()
         if self.apps_proc:
             self.apps_proc.kill();self.apps_proc.wait();self.apps_output.unlink(missing_ok=True)
