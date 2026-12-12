@@ -1,5 +1,7 @@
 {
-  "variables": {},
+  "variables": {
+    "zenn_articles_root": "F:/FRB/articles"
+  },
   "image_roots": {
     "images_Root_FRB_Images": "F:/FRB/Images"
   },

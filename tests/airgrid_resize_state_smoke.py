@@ -31,6 +31,7 @@ class Popup:
     def setGeometry(self,r):self.r=r
     def width(self):return self.r.width()
     def height(self):return self.r.height()
+    def pos(self):return Point(self.r.x(),self.r.y())
     def windowHandle(self):return None
     def mapFromGlobal(self,p):return p-Point(self.r.x(),self.r.y())
     def zoomFactor(self):return 1
@@ -83,3 +84,9 @@ h=Host();h.event(kind.MouseButtonPress,(743,593),1)
 state.pos,state.buttons=Point(900,700),1;h._poll_airgrid_lifetime();assert h.p.r.t==(100,100,807,607)
 state.buttons=0;h._poll_airgrid_lifetime();assert h._airgrid_drag is None and not h.p.grabbed and not h.closed
 print('PASS: Windows pointer polling fallback releases resize without dismissing')
+
+# The title strip must let the DOM receive field/caption and close clicks.
+h=Host();assert not h.event(kind.MouseButtonPress,(670,120),1) and h._airgrid_drag is None and not h.closed
+h=Host();assert not h.event(kind.MouseButtonPress,(727,120),1) and h._airgrid_drag is None and not h.closed
+h=Host();assert h.event(kind.MouseButtonPress,(300,120),1) and h._airgrid_drag is not None
+print('PASS: field/caption and close are not consumed by native title drag')

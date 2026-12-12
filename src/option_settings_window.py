@@ -680,8 +680,9 @@ class OptionSettingsWindow(QDialog):
                             window.grabMouse(QCursor(shape))
                             return True
                         # The 28px DOM title bar begins at the 7px panel inset.
-                        # Exclude the close button at its right edge.
-                        if 8*zoom <= p.y() < 36*zoom and 10*zoom <= p.x() < window.width()-42*zoom:
+                        # Reserve the right-hand close + field/caption control strip.
+                        # The DOM title bar handles clicks there, never native drag.
+                        if 8*zoom <= p.y() < 36*zoom and 10*zoom <= p.x() < window.width()-117*zoom:
                             window._frb_user_moved = True
                             handle = window.windowHandle()
                             if handle is None or not handle.startSystemMove():

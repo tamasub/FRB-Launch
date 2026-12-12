@@ -12,7 +12,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 LAUNCH_DIRS = ('src', 'scripts', 'tests', 'defs', 'defaults', 'templates', 'config', 'assets', 'examples', 'tools')
 LAUNCH_ROOT_SUFFIXES = {'.py', '.ps1', '.bat', '.cmd', '.spec', '.ini', '.md', '.txt', '.png', '.ico'}
 STUDIO_COMPONENT_PATHS = (
-    'components', 'defs', 'fielddefs',
+    'components', 'container', 'defs', 'fielddefs',
     'tools/option_settings', 'tools/change_core', 'tools/zip',
     'tests/option_settings', 'tests/change_core', 'tests/definition', 'tests/search',
     'wwwroot/js/responsibilities', 'wwwroot/js/services',

@@ -3708,6 +3708,9 @@ class Launcher(QWidget):
         self.tray = QSystemTrayIcon(tray_icon(), self); self.tray.setToolTip('FRB Launch — ' + DEFAULT_LAUNCH_HOTKEY)
         traymenu = QMenu(self)
         traymenu.addAction('開く', self.summon)
+        logos_menu = traymenu.addMenu('FRB Logos Console')
+        logos_menu.addAction('サンプルデータ', lambda: self.open_logos_console(False))
+        logos_menu.addAction('Qiita実データ（読み取り専用）', lambda: self.open_logos_console(True))
         traymenu.addAction('設定フォルダーを開く', lambda:self.open_target(str(CONFIG.parent)))
         traymenu.addAction('設定ファイルの初期化...', self.reset_launch_settings)
         traymenu.addAction('アプリ一覧を更新', self.refresh_apps)
@@ -15482,6 +15485,31 @@ class Launcher(QWidget):
                     # Qt might already be destroying an individual filter.
                     pass
 
+    def open_logos_console(self, real=False):
+        from logos_launch import open_host, create_window
+        windows = getattr(self, '_logos_windows', None)
+        if windows is None:
+            windows = self._logos_windows = {}
+        window = windows.get(real)
+        if window is not None:
+            if window.isMinimized():
+                window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+            window.raise_(); window.activateWindow()
+            return
+        host = None
+        try:
+            host = open_host(LAUNCH_HOME, STATE, self.expander().values.get('studio_root', ''), real=real)
+            def closed(window):
+                if windows.get(real) is window:
+                    windows.pop(real, None)
+            window = create_window(host, closed, self.settings, real=real)
+            windows[real] = window
+            window.show(); window.raise_(); window.activateWindow()
+        except Exception as exc:
+            if host is not None:
+                host.close()
+            self.error('FRB Logos Console: ' + str(exc))
+
     def quit(self):
         if getattr(self, '_quick_dive_window', None) is not None:
             self._quick_dive_window.close()
@@ -15494,6 +15522,8 @@ class Launcher(QWidget):
         if view is not None and hasattr(view, 'release_studio_preview'):
             if view.release_studio_preview() is False:
                 return
+        for window in list(getattr(self, '_logos_windows', {}).values()):
+            window.close()
         self._file_index_cancel.set()
         if self.apps_proc:
             self.apps_proc.kill();self.apps_proc.wait();self.apps_output.unlink(missing_ok=True)
