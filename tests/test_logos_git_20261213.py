@@ -185,3 +185,21 @@ def test_history_http_restart(tmp_path):
         with urlopen(h.url+'api/history',timeout=5) as r:data=json.load(r)
         assert data=={'favorites':['Git.Push(FRB)'],'history':['ブログ.Qiita.全記事.一覧表示(タイトル)']}
     finally:h.close()
+
+
+def test_history_delete_http_restart(tmp_path):
+    def post(host,route,payload):
+        with urlopen(Request(host.url+route,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'}),timeout=5) as r:return json.load(r)
+    h=open_host(LAUNCH,tmp_path)
+    try:
+        command='ブログ.Qiita.全記事.一覧表示(タイトル)'
+        post(h,'api/history',{'kind':'favorites','command':command})
+        post(h,'api/history',{'kind':'favorites','command':'Git.Push(FRB)'})
+        post(h,'api/run',{'command':command})
+        assert post(h,'api/history',{'action':'delete','command':command})=={'history':[],'favorites':['Git.Push(FRB)']}
+    finally:h.close()
+    h=open_host(LAUNCH,tmp_path)
+    try:
+        with urlopen(h.url+'api/history',timeout=5) as r:data=json.load(r)
+        assert data=={'history':[],'favorites':['Git.Push(FRB)']}
+    finally:h.close()
