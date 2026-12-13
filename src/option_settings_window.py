@@ -16,10 +16,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, QProcess, QProcessEnvironment, Qt, QUrl, QTimer, QStandardPaths, QRect, QPoint, QEvent
 from PySide6.QtGui import QShortcut, QKeySequence, QGuiApplication, QCursor, QDesktopServices, QPalette, QColor, QPainterPath, QRegion
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QDialogButtonBox, QMessageBox
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
+from frb_webview import create_profile, create_view
 from launch_option_runtime import find_node, find_studio_root
 from third_column_host_options import ensure_app_embedding_user_options
 
@@ -183,13 +184,12 @@ class OptionSettingsWindow(QDialog):
             ensure_app_embedding_user_options(state_dir)
         # A dedicated off-the-record browser profile prevents the short-lived
         # localhost token from being persisted in normal Launch browser history.
-        self._profile=QWebEngineProfile(self)
-        self.view=QWebEngineView(self)
-        self._page=_EditorPage(self._profile, self)
-        self.view.setPage(self._page)
+        self._profile = create_profile(self)
+        self.view = create_view(self, profile=self._profile, page_factory=_EditorPage,
+                                page_owner=self, clipboard_origin=lambda: self._action_origin)
+        self._page = self.view.page()
         if self._document_path:
             self._page.setBackgroundColor(QColor('#202b29' if self._theme == 'dark' else '#edf5f0'))
-        self._configure_clipboard(self._page)
         self._airgrid_windows = []
         self._airgrid_dismiss_timer = QTimer(self)
         self._airgrid_dismiss_timer.setInterval(20)
@@ -335,10 +335,9 @@ class OptionSettingsWindow(QDialog):
             return
         self._release_view()
         self._apply_editor_surface_background()
-        new = QWebEngineView(self)
-        self._editor_layout.insertWidget(0, new, 1)
+        new = create_view(self, page=self._page,
+                          attach=lambda view: self._editor_layout.insertWidget(0, view, 1))
         self.view = new
-        new.setPage(self._page)
         new.show()
         self._editor_layout.invalidate()
         self._editor_layout.activate()
@@ -381,10 +380,9 @@ class OptionSettingsWindow(QDialog):
             # Establish the top-level HWND without any docked widgets in its
             # ancestry. The fresh view is a direct child of that window.
             shell.show()
-            new = QWebEngineView(shell)
-            shell.body.addWidget(new, 1)
+            new = create_view(shell, page=self._page,
+                              attach=lambda view: shell.body.addWidget(view, 1))
             self.view = new
-            new.setPage(self._page)
             footer = QHBoxLayout()
             footer.setContentsMargins(2, 0, 2, 2)
             footer.addWidget(self.label, 1)
@@ -422,23 +420,6 @@ class OptionSettingsWindow(QDialog):
             shell.activateWindow()
             self.view.setFocus()
 
-    def _configure_clipboard(self, page):
-        # The permission is scoped to this editor's exact loopback origin.
-        def trusted(url):
-            return bool(self._action_origin and url.scheme() == 'http' and url.host() == '127.0.0.1' and url.port() == QUrl(self._action_origin).port())
-        if hasattr(page, 'permissionRequested'):
-            def permission(p):
-                if p.permissionType().name == 'ClipboardReadWrite' and trusted(p.origin()):
-                    p.grant()
-                else:
-                    p.deny()
-            page.permissionRequested.connect(permission)
-        else:
-            def feature(url, kind):
-                if kind.name == 'ClipboardReadWrite':
-                    page.setFeaturePermission(url, kind, QWebEnginePage.PermissionPolicy.PermissionGrantedByUser if trusted(url) else QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
-            page.featurePermissionRequested.connect(feature)
-
     def _open_airgrid_window(self, request):
         # Only user-initiated requests from the private editor. Blank popups
         # remain AirGrid; HTTP(S) destinations open in the system browser.
@@ -454,13 +435,14 @@ class OptionSettingsWindow(QDialog):
             return
         if url.toString() not in ('', 'about:blank'):
             return
-        popup = _AirGridPopup(self.parentWidget() if quick else self.dialog_owner())
-        popup.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
-        popup.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        popup.setWindowTitle('Keyboarder Ex AirGrid')
-        page = QWebEnginePage(self._profile, popup)
-        popup.setPage(page)
-        self._configure_clipboard(page)
+        def prepare_popup(view):
+            view.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+            view.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            view.setWindowTitle('Keyboarder Ex AirGrid')
+        popup = create_view(self.parentWidget() if quick else self.dialog_owner(),
+                            profile=self._profile, view_factory=_AirGridPopup,
+                            attach=prepare_popup, clipboard_origin=lambda: self._action_origin)
+        page = popup.page()
         is_root = not self._airgrid_windows
         popup._frb_user_moved = False
         popup._frb_user_resized = False

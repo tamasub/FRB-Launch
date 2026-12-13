@@ -13,6 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
+from frb_webview import create_view
 from webview_settings import DEFAULTS, read_webview_settings
 
 
@@ -65,6 +66,8 @@ def test_every_new_tab_has_zoom_applied_before_url_load():
             self.log.append(('zoom', zoom))
         def setObjectName(self, name):
             pass
+        def setStyleSheet(self, style):
+            pass
         def icon(self):
             return None
         def setUrl(self, url):
@@ -83,12 +86,13 @@ def test_every_new_tab_has_zoom_applied_before_url_load():
         def setIcon(self, value):
             pass
 
-    ns = {'_LaunchWebPage': View,
+    ns = {'create_view': create_view, '_LaunchWebPage': View,
           'QWebEnginePage': lambda profile, view: 'profile_page',
           '_WebCloseButton': CloseButton,
           'QTabBar': SimpleNamespace(ButtonPosition=SimpleNamespace(RightSide='right')),
           'browser_navigation_icon': lambda *args: None,
           'theme_family': lambda theme: theme,
+          'theme_palette': lambda theme: {'panel': '#ffffff'},
           'QUrl': lambda url: url}
     exec(compile(func, '<isolated LaunchWebView.add_tab>', 'exec'), ns)
     for zoom in (90, 110):

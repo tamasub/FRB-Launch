@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 import pytest
+from functools import partial
+from frb_webview import create_view
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -208,7 +210,7 @@ def test_rebind_replaces_only_surface_not_page_or_process():
     widget=NS(_document_path=Path('doc.json'),view=old,_page=page,_process=process,_profile=profile,
               _editor_layout=layout,_apply_editor_surface_background=Mock(),update=Mock())
     widget._release_view=lambda:fn('option_settings_window.py','_release_view')(widget)
-    fn('option_settings_window.py','rebind_editor_view',QWebEngineView=Mock(return_value=new))(widget)
+    fn('option_settings_window.py','rebind_editor_view',create_view=partial(create_view, view_factory=Mock(return_value=new)))(widget)
     assert widget.view is new and widget._page is page and widget._process is process and widget._profile is profile
     old.setPage.assert_called_once_with(None);new.setPage.assert_called_once_with(page)
     layout.removeWidget.assert_called_once_with(old);layout.insertWidget.assert_called_once_with(0,new,1)
@@ -225,7 +227,7 @@ def test_fresh_desktop_shell_is_separate_from_session_and_preserves_page():
     calls=[];shell.show.side_effect=lambda:calls.append('shell shown')
     factory.side_effect=lambda parent:(calls.append('new surface') or new)
     show=fn('option_settings_window.py','show_desktop',_ForgerDesktopShell=Mock(return_value=shell),
-            QWebEngineView=factory,QHBoxLayout=Mock(),QTimer=NS(singleShot=Mock()),
+            create_view=partial(create_view, view_factory=factory),QHBoxLayout=Mock(),QTimer=NS(singleShot=Mock()),
             Qt=NS(WidgetAttribute=NS(WA_ShowWithoutActivating=2)))
     show(widget,(1,2,700,600),activate=False)
     assert widget._desktop_shell is shell and widget._page is page and widget._process is process

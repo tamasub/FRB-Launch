@@ -47,7 +47,8 @@ class WebConsoleNoiseTests(unittest.TestCase):
     def test_correct_web_page_integration(self):
         source = (ROOT / 'src' / 'launch_web_view.py').read_text(encoding='utf-8')
         self.assertIn('class QWebEnginePage(_QtWebEnginePage):', source)
-        self.assertIn('view.setPage(QWebEnginePage(self.profile, view))', source)
+        self.assertIn('create_view(self, profile=self.profile, view_factory=_LaunchWebPage,', source)
+        self.assertIn('page_factory=QWebEnginePage,', source)
         self.assertIn('if should_suppress_console_message(message):', source)
         self.assertIn('super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)', source)
 

@@ -85,8 +85,8 @@ def qiita_source_for_launch(home, state):
 def create_window(host, on_closed, settings=None, *, real=False, bridge=None):
     from PySide6.QtCore import QUrl, Qt, QByteArray
     from PySide6.QtWidgets import QMainWindow
-    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
-    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtWebEngineCore import QWebEnginePage
+    from frb_webview import create_profile, create_view
 
     class Page(QWebEnginePage):
         def acceptNavigationRequest(self, url, kind, main):
@@ -118,10 +118,10 @@ def create_window(host, on_closed, settings=None, *, real=False, bridge=None):
         saved = settings.value(key)
         if isinstance(saved, QByteArray) and not saved.isEmpty():
             window.restoreGeometry(saved)
-    window.view = QWebEngineView(window)
-    window.profile = QWebEngineProfile(window)
-    window.page = Page(window.profile, window.view)
-    window.view.setPage(window.page)
+    window.profile = create_profile(window)
+    window.view = create_view(window, profile=window.profile, page_factory=Page,
+                              clipboard_origin=host.url)
+    window.page = window.view.page()
     window.setCentralWidget(window.view)
     if bridge is not None: bridge.owner = window
     window.view.setUrl(QUrl(host.url))

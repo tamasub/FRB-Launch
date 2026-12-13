@@ -131,12 +131,15 @@ def test_v45_download_is_automatic_without_save_dialog(tmp_path):
 
 def test_profile_is_named_disk_based_and_shared_by_all_tabs():
     s=source('src/launch_web_view.py')
-    assert "QWebEngineProfile('FRBLaunchWeb', QApplication.instance())" in s
-    assert 'profile.setPersistentStoragePath(str(data_dir))' in s
-    assert 'profile.setCachePath(str(cache_dir))' in s
-    assert 'PersistentCookiesPolicy.ForcePersistentCookies' in s
-    assert 'QWebEngineProfile(QApplication.instance())  # intentionally off-the-record' in s
-    assert 'view.setPage(QWebEnginePage(self.profile, view))' in s
+    shared = source('src/frb_webview/__init__.py')
+    assert "create_profile(QApplication.instance(), name='FRBLaunchWeb', root=root)" in s
+    assert 'profile.setPersistentStoragePath(str(data_dir))' in shared
+    assert 'profile.setCachePath(str(cache_dir))' in shared
+    assert 'PersistentCookiesPolicy.ForcePersistentCookies' in shared
+    assert 'return create_profile(QApplication.instance())' in s
+    assert 'return QWebEngineProfile(parent)' in shared
+    assert 'create_view(self, profile=self.profile, view_factory=_LaunchWebPage,' in s
+    assert 'page_factory=QWebEnginePage,' in s
     assert 'self.profile.downloadRequested.connect(self._download_requested)' in s
     assert 'QFileDialog.getSaveFileName(' not in s
     assert 'unique_path(directory, suggested, reserved=in_use)' in s

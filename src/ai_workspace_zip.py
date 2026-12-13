@@ -15,7 +15,7 @@ STUDIO_COMPONENT_PATHS = (
     'components', 'container', 'defs', 'fielddefs',
     'tools/option_settings', 'tools/change_core', 'tools/zip',
     'tests/option_settings', 'tests/change_core', 'tests/definition', 'tests/search',
-    'wwwroot/js/responsibilities', 'wwwroot/js/services',
+    'wwwroot/js/responsibilities', 'wwwroot/js/services', 'wwwroot/js/components/choice_combo',
     'wwwroot/js/runtime/tree_model.js', 'wwwroot/js/ui/studio_smart_search_editor.js',
     'wwwroot/js/ui/studio_smart_search_help.js',
     'wwwroot/js/lib/marked.min.js', 'wwwroot/js/lib/purify.min.js',
@@ -58,6 +58,7 @@ REQUIRED_STUDIO = ('components/generic_editor/editor.js', 'components/generic_ed
                    'wwwroot/js/services/definition/runtime_field_definition_validation.js',
                    'wwwroot/js/responsibilities/smart_search_engine.js',
                    'wwwroot/js/ui/studio_smart_search_editor.js',
+                   'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/components/choice_combo/choice_combo.css',
                    'wwwroot/js/ui/studio_smart_search_help.js',
                    'data/json/config/validation_type_registry_v0_1.json',
                    'defs/document/frb_document_view_def_v0_1.json')

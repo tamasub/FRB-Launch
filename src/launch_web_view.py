@@ -13,9 +13,10 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QVBoxLayout, Q
                                QToolButton, QTabWidget, QTabBar, QMenu, QWidget, QLabel,
                                QScrollArea, QGraphicsOpacityEffect, QMessageBox, QFileIconProvider,
                                QTreeWidgetItem, QHeaderView, QAbstractItemView)
-from PySide6.QtWebEngineCore import QWebEnginePage as _QtWebEnginePage, QWebEngineProfile, QWebEngineDownloadRequest
+from PySide6.QtWebEngineCore import QWebEnginePage as _QtWebEnginePage, QWebEngineDownloadRequest
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
+from frb_webview import create_profile, create_view
 from web_console_policy import should_suppress_console_message
 
 from browser_nav_icons import browser_navigation_icon
@@ -711,20 +712,11 @@ class LaunchWebView(QFrame):
     def _create_profile(self):
         """Separate local WebEngine profile; never use or modify Chrome data."""
         if not self.web_settings.get('remember_login', True):
-            return QWebEngineProfile(QApplication.instance())  # intentionally off-the-record
+            return create_profile(QApplication.instance())
         root = (Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) /
                 'FRBLaunch' / 'web_profile')
-        data_dir = root / 'data'
-        cache_dir = root / 'cache'
-        data_dir.mkdir(parents=True, exist_ok=True)
-        cache_dir.mkdir(parents=True, exist_ok=True)
         # Profile must outlive individual QWebEnginePage instances.
-        profile = QWebEngineProfile('FRBLaunchWeb', QApplication.instance())
-        profile.setPersistentStoragePath(str(data_dir))
-        profile.setCachePath(str(cache_dir))
-        profile.setPersistentCookiesPolicy(
-            QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
-        return profile
+        return create_profile(QApplication.instance(), name='FRBLaunchWeb', root=root)
 
     def download_file_icon(self, path):
         """Use Windows' registered icon for the filename extension.
@@ -1060,11 +1052,10 @@ class LaunchWebView(QFrame):
         return self.current_view()
 
     def add_tab(self, url=None, *, activate=True):
-        view = _LaunchWebPage(self)
-        view.setPage(QWebEnginePage(self.profile, view))
-        # Apply the user-configured initial zoom to every new tab, including
-        # links opened via 'new tab' and window.open. Do this before loading.
-        view.setZoomFactor(self.web_settings.get('default_zoom_percent', 90) / 100.0)
+        # Apply initial zoom before loading every new tab, including window.open.
+        view = create_view(self, profile=self.profile, view_factory=_LaunchWebPage,
+                           page_factory=QWebEnginePage,
+                           zoom=self.web_settings.get('default_zoom_percent', 90) / 100.0)
         view.setObjectName('launchWebPage')
         current_theme = getattr(self, '_current_theme', 'light')
         try:

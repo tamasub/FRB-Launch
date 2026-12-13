@@ -15,7 +15,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QPalette, QColor
 from PySide6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QStackedLayout,
                                QTabBar, QToolButton, QLabel, QFileDialog, QMessageBox,
                                QSizePolicy)
-from PySide6.QtWebEngineWidgets import QWebEngineView
+from frb_webview import create_view
 
 
 def document_key(path):
@@ -127,9 +127,7 @@ QToolButton#forgerTabClose:hover {{background:#a0b6aa;border-radius:3px;}}''')
 
     def attach(self, key, session):
         session._release_view()  # initial unused native view; page stays owned by session
-        view = QWebEngineView(self.owner)
-        self.stack.addWidget(view)
-        view.setPage(session._page)
+        view = create_view(self.owner, page=session._page, attach=self.stack.addWidget)
         session.view = view
         self.views[key] = view
 
@@ -143,9 +141,7 @@ QToolButton#forgerTabClose:hover {{background:#a0b6aa;border-radius:3px;}}''')
             session.view = None
 
     def restore_view(self, key, session):
-        view = QWebEngineView(self.owner)
-        self.stack.addWidget(view)
-        view.setPage(session._page)
+        view = create_view(self.owner, page=session._page, attach=self.stack.addWidget)
         session.view = view
         self.views[key] = view
 
