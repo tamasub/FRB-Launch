@@ -7015,7 +7015,7 @@ class Launcher(QWidget):
         if node is None:
             return False
         try:
-            ids = [child['item_id'] for child in self.launch_sort.children(node) if child.get('runtime_catalog') != 'logos_console']
+            ids = [child['item_id'] for child in self.launch_sort.children(node)]
             root = studio_core_root(LAUNCH_HOME, self.expander().values.get('studio_root', ''))
             expected_mtime = self.mtime
             protected = self._launch_copy_protected()
@@ -9623,8 +9623,6 @@ class Launcher(QWidget):
             Expander(fresh)  # Validate timezone before swapping the active data.
             self.data=browser_bookmarks.attach(installed_apps.attach(fresh,self.app_records),
                                                self.bookmark_browser,self.bookmark_profiles)
-            from logos_menu import attach as attach_logos
-            self.data=attach_logos(self.data)
             # Keep the *original* DataJSON rows separate from runtime-merged
             # apps/bookmarks. self.data['items'] is never an authority for
             # deciding what Studio may edit.
@@ -11131,12 +11129,9 @@ class Launcher(QWidget):
 
     def persist_order(self, ids, page, parent, selected):
         try:
-            from logos_menu import BUILTIN_IDS, attach as attach_logos
-            authored_ids={r['item_id'] for r in self.authored_items}
-            ids=[i for i in ids if i not in BUILTIN_IDS or i in authored_ids]
             self.data,self.mtime=save_order(CONFIG,self.mtime,page,parent,ids)
             self.authored_items=self.data['items']
-            self.data=attach_logos(browser_bookmarks.attach(installed_apps.attach(self.data,self.app_records),self.bookmark_browser,self.bookmark_profiles))
+            self.data=browser_bookmarks.attach(installed_apps.attach(self.data,self.app_records),self.bookmark_browser,self.bookmark_profiles)
             self.render()
             for i in range(self.list.topLevelItemCount()):
                 q=self.list.topLevelItem(i)
@@ -14983,6 +14978,9 @@ class Launcher(QWidget):
         if browser.lower() in ('chrome','edge'):
             windows.open_browser(target,browser.lower(),profile)
             return
+        if file_index.logos_document_json(target):
+            self.open_logos_console(work=True, document_path=str(Path(target).resolve()))
+            return
         if not windows.IS_WINDOWS:raise RuntimeError('起動操作はWindowsで利用できます')
         if target.lower().startswith('shell:'):
             import subprocess
@@ -15096,6 +15094,10 @@ class Launcher(QWidget):
         # before legacy Studio or VSCode can claim an external ViewDef JSON.
         if step.get('launch_action_type') in ('Open', 'GenericEditor') and not step.get('launch_browser') and not step.get('launch_browser_profile'):
             filename = step.get('launch_target', '')
+            if isinstance(filename, str) and filename.casefold().endswith('.json'):
+                from file_index import logos_document_json
+                if logos_document_json(filename):
+                    return False  # Logos opens in its own window via the ordinary queue.
             if isinstance(filename, str) and filename.casefold().endswith('.md') and step.get('launch_action_type') == 'Open':
                 from third_column_host_options import markdown_editor
                 if markdown_editor(LAUNCH_HOME) == 'forger':

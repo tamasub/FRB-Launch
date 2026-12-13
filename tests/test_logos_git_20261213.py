@@ -15,7 +15,6 @@ sys.path.insert(0,str(LAUNCH.parent/'FRB_Studio/container'))
 from logos.engine.work_expression import Expressions
 from logos_git import prepare, sections, run_batch
 from message_dialog_contract import validate_sections
-from logos_menu import attach, ITEM_ID
 from launch_virtual_tree import virtual_lookup_node, virtual_execution_row
 from logos_launch import open_host
 
@@ -89,15 +88,6 @@ def test_partial_failure_stops_remaining(repos,monkeypatch):
     out=run_batch(config,prepare(config,['frb','launch','studio']),'zip')
     assert out['outcome']=='error' and [r[1] for r in out['rows']]==['成功','失敗','未実行']
     assert [git(p,'log','-1','--format=%s') for p in paths]==['zip','initial','initial']
-
-
-def test_menu_projection_no_user_write():
-    original={'pages':[{'page_id':'work','title':'My Work'}],'items':[]}
-    runtime=attach(original);assert original['items']==[] and attach(runtime)==runtime
-    row=virtual_lookup_node(original['pages'],original['items'],'work',ITEM_ID,runtime['items'])
-    assert row['runtime_catalog']=='logos_console'
-    assert virtual_execution_row([],runtime['items'],'work',ITEM_ID)['launch_actions']==[{'launch_action_type':'LogosConsole'}]
-    assert virtual_execution_row([],runtime['items'],'work','fake') is None
 
 
 def test_work_http_and_sample_denial(tmp_path,monkeypatch):
@@ -203,3 +193,25 @@ def test_history_delete_http_restart(tmp_path):
         with urlopen(h.url+'api/history',timeout=5) as r:data=json.load(r)
         assert data=={'history':[],'favorites':['Git.Push(FRB)']}
     finally:h.close()
+
+
+def test_cv_expression_and_validation(tmp_path):
+    expr=Expressions(downloads(tmp_path))
+    command='全FRBリポジトリ.Git.Commit(ダウンロード.files.最新ZIPファイル名.RETURN)'
+    data=expr.compile(command)
+    assert data['cv']==[{'condition':{'def_type':'WhereDef','id':'TRUE'},'value':{'def_type':'ActionDef','id':'Git.Commit'}}]
+    assert data['input']['comment']['cv']==[{'condition':{'def_type':'SearchDef','id':'最新ZIPファイル名'},'value':{'def_type':'ExpressionDef','id':'RETURN'}}]
+    assert expr.evaluate(command)==expr.evaluate(COMMAND)
+    assert expr.evaluate('全FRBリポジトリ.Git.Status')==('status',{'repositories':['frb','launch','studio']})
+    assert expr.evaluate('FRB.Git.Push')==('ready_push',{'repositories':['frb']})
+    runner=Mock()
+    for invalid in ['全FRBリポジトリ.Git.Commit','全FRBリポジトリ.Git.Commit(ダウンロード.files.最新ZIPファイル名)','全FRBリポジトリ.Git.Commit(FRB.Git.Status)']:
+        with pytest.raises(ValueError): expr.run(invalid,runner)
+    runner.assert_not_called()
+    bad=expr.compile(command);bad['cv'][0]['condition']={'def_type':'SearchDef','id':'最新ZIPファイル名'}
+    with pytest.raises(ValueError):expr.execute_data(bad)
+    with pytest.raises(ValueError):expr._git_intent({'repositories':['frb'],'comment':'\n'},expr.cv.defs['Git.Commit'])
+    for path in expr.downloads.iterdir():
+        if path.is_file() and path.suffix.lower()=='.zip':path.unlink()
+    with pytest.raises(ValueError):expr.run(command,runner)
+    runner.assert_not_called()

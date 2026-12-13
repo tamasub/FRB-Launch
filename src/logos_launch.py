@@ -10,7 +10,7 @@ import secrets
 import threading
 from threading import Event, Lock
 import urllib.request
-from runtime_paths import portable_runtime
+from runtime_paths import portable_runtime, resolve_node
 
 PACKAGE = '_frb_logos_container'
 
@@ -62,7 +62,7 @@ def open_host(home, state, configured=None, *, real=False, git_runner=None, docu
     if git_runner is not None:
         def lazy_source(value, params):
             return qiita_source_for_launch(home, state)(value, params)
-        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json', document_path=document_path)
+        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json', document_path=document_path, node=resolve_node(home, container.parents[1]) or False)
     return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用', history_path=state/'UserConfig/logos_history.json', document_path=document_path)
 
 

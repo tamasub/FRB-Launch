@@ -7784,13 +7784,16 @@ class ExpandedLauncherView(QWidget):
         virtual = row.get('_launch_virtual_node')
         if virtual is None and any(row.get(field) for field in
                                    ('_browse_file', '_indexed_file', '_file')):
-            from file_index import generic_editor_json
+            from file_index import generic_editor_json, logos_document_json
             raw = row.get('_browse_file') or row.get('_indexed_file') or row.get('_file')
             if isinstance(raw, str) and raw.casefold().endswith('.md'):
                 from third_column_host_options import markdown_editor
                 if markdown_editor() == 'forger':
                     return self.show_generic_document_preview(raw)
             if isinstance(raw, str) and raw.casefold().endswith('.json'):
+                if logos_document_json(raw):
+                    self.launcher.open_logos_console(work=True, document_path=str(Path(raw).resolve()))
+                    return True
                 root = self.launcher.expander().values.get('studio_root', '')
                 # Resolve against the same installed Studio as the Node host.
                 root = self.launcher.generic_document_root(root)

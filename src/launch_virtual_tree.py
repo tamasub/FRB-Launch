@@ -6,7 +6,6 @@ against that identity, not filesystem operations or an in-memory UI row.
 """
 
 from page_presentation import ordered_pages, page_display_title
-from logos_menu import is_builtin
 
 
 def virtual_launch_pages(pages, authored_items, runtime_items=(), *, system_files_item_id='folders'):
@@ -38,7 +37,6 @@ def virtual_launch_pages(pages, authored_items, runtime_items=(), *, system_file
                           if r.get('item_kind') == 'category'
                           and r.get('launch_source') == 'installed_apps'}
         authored_ids = {str(r['item_id']) for r in rows}
-        rows.extend(r for r in (runtime_items or ()) if isinstance(r,dict) and is_builtin(r) and r.get('page_id')==page_id and r.get('enabled',True) and r['item_id'] not in authored_ids)
         # Runtime applications live immediately below their authored category.
         rows.extend(r for r in (runtime_items or ())
                     if isinstance(r, dict) and r.get('_installed_app')
@@ -104,8 +102,7 @@ def virtual_launch_pages(pages, authored_items, runtime_items=(), *, system_file
                     # Preserve source row data for the existing Launch execute path.
                     'row': row,
                     'runtime_catalog': ('installed_apps' if row.get('_installed_app')
-                                        else 'browser_bookmarks' if row.get('_browser_bookmark')
-                                        else 'logos_console' if is_builtin(row) else ''),
+                                        else 'browser_bookmarks' if row.get('_browser_bookmark') else ''),
                 })
             return children
         result.append({
@@ -310,9 +307,6 @@ def virtual_execution_row(authored_items, runtime_items, page_id, item_id):
         if (str(row.get('page_id') or '') == page_id
                 and str(row.get('item_id') or '') == item_id):
             return row if row.get('enabled', True) else None
-    for row in (runtime_items or ()):
-        if isinstance(row,dict) and is_builtin(row) and row.get('enabled',True) and row['page_id']==page_id and row['item_id']==item_id:
-            return row
     app_parents = {str(row.get('item_id')) for row in authored
                    if str(row.get('page_id') or '') == page_id
                    and row.get('enabled', True)

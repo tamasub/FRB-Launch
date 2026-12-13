@@ -439,6 +439,21 @@ def search_index(database, query, limit=100, *, entry_type=None):
         return []
 
 
+def logos_document_json(path):
+    """Discriminator only; Logos owns document validation and execution."""
+    try:
+        if not isinstance(path, (str, os.PathLike)):
+            return False
+        path = Path(path)
+        if path.suffix.casefold() != '.json' or not path.is_file():
+            return False
+        with path.open(encoding='utf-8-sig') as stream:
+            data = json.load(stream)
+        return isinstance(data, dict) and data.get('type') == 'logos'
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
 def resolve_json_view_def(path, studio_root):
     """Return an inline ViewDef object or the existing external ViewDef path.
 
@@ -450,7 +465,7 @@ def resolve_json_view_def(path, studio_root):
     try:
         with open(path, encoding='utf-8-sig') as stream:
             document = json.load(stream)
-        if not isinstance(document, dict):
+        if not isinstance(document, dict) or document.get('type') == 'logos':
             return False
         if 'view_def_id' in document:
             ref_id = document['view_def_id']
@@ -510,6 +525,8 @@ def launch_steps(file, studio_root=''):
         return [{'launch_action_type': 'Run', 'launch_program': executable,
                  'launch_arguments': [path],
                  'launch_working_directory': str(Path(executable).parent)}]
+    if extension == '.json' and logos_document_json(path):
+        return [{'launch_action_type': 'LogosConsole', 'launch_logos_document': str(Path(path).resolve())}]
     if extension == '.json' and generic_editor_json(path, studio_root):
         return [{'launch_action_type': 'GenericEditor', 'launch_target': path}]
     if extension == '.json' and studio_managed_json(path, studio_root):

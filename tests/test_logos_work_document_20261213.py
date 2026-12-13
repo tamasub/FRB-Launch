@@ -10,7 +10,7 @@ LAUNCH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAUNCH/'src'))
 sys.path.insert(0, str(LAUNCH.parent/'FRB_Studio/container'))
 from logos_launch import open_host
-from logos_menu import attach, ITEM_ID, GIT_ITEM_ID
+from file_index import launch_steps, route_registered_open_step, logos_document_json
 from launch_virtual_tree import virtual_lookup_node, virtual_execution_row
 from logos.engine.work_document import load_document
 
@@ -20,15 +20,18 @@ def config(host):
         return json.load(r)
 
 
-def test_my_work_projects_two_distinct_items():
-    original = {'pages': [{'page_id': 'work', 'title': 'My Work'}], 'items': []}
-    runtime = attach(original)
-    assert original['items'] == [] and attach(runtime) == runtime
-    assert [r['item_id'] for r in runtime['items']] == [ITEM_ID, GIT_ITEM_ID]
-    row = virtual_lookup_node(original['pages'], original['items'], 'work', GIT_ITEM_ID, runtime['items'])
-    assert row['runtime_catalog'] == 'logos_console'
-    assert virtual_execution_row([], runtime['items'], 'work', GIT_ITEM_ID)['launch_actions'] == [
-        {'launch_action_type': 'LogosConsole', 'launch_logos_document': 'git_work.json'}]
+def test_my_work_ordinary_json_registration():
+    root=LAUNCH.parent/'FRB_Studio/container/logos/templates'
+    for path in (root/'console.json',root/'git_work.json'):
+        assert logos_document_json(path)
+        expected=[{'launch_action_type':'LogosConsole','launch_logos_document':str(path.resolve())}]
+        assert launch_steps(path)==expected
+        authored={'page_id':'work','item_id':'document','item_kind':'command','title':path.stem,'launch_actions':[{'launch_action_type':'Open','launch_target':str(path)}]}
+        pages=[{'page_id':'work','title':'My Work'}]
+        row=virtual_lookup_node(pages,[authored],'work','document',[])
+        assert row['runtime_catalog']==''
+        assert route_registered_open_step(virtual_execution_row([authored],[],'work','document')['launch_actions'][0])==expected
+        assert virtual_execution_row([],[],'work','document') is None
 
 
 def test_template_and_external_document_no_execution(tmp_path):
