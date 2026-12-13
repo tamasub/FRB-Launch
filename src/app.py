@@ -11131,9 +11131,9 @@ class Launcher(QWidget):
 
     def persist_order(self, ids, page, parent, selected):
         try:
-            from logos_menu import ITEM_ID, attach as attach_logos
+            from logos_menu import BUILTIN_IDS, attach as attach_logos
             authored_ids={r['item_id'] for r in self.authored_items}
-            ids=[i for i in ids if i != ITEM_ID or i in authored_ids]
+            ids=[i for i in ids if i not in BUILTIN_IDS or i in authored_ids]
             self.data,self.mtime=save_order(CONFIG,self.mtime,page,parent,ids)
             self.authored_items=self.data['items']
             self.data=attach_logos(browser_bookmarks.attach(installed_apps.attach(self.data,self.app_records),self.bookmark_browser,self.bookmark_profiles))
@@ -15404,7 +15404,7 @@ class Launcher(QWidget):
                 elif step.get('launch_browser'):self.open_target(step['launch_target'],step['launch_browser'])
                 else:self.open_target(step['launch_target'])
             elif kind=='LogosConsole':
-                self.open_logos_console(work=True)
+                self.open_logos_console(work=True, document_path=step.get('launch_logos_document'))
             elif kind=='GenericEditor':
                 self.open_generic_document(step['launch_target'])
             elif kind=='Run':
@@ -15494,9 +15494,9 @@ class Launcher(QWidget):
                     # Qt might already be destroying an individual filter.
                     pass
 
-    def open_logos_console(self, real=False, *, work=False):
+    def open_logos_console(self, real=False, *, work=False, document_path=None):
         from logos_launch import open_host, create_window, create_git_bridge
-        key = 'work' if work else real
+        key = ('document', str(document_path)) if document_path is not None else 'work' if work else real
         windows = getattr(self, '_logos_windows', None)
         if windows is None:
             windows = self._logos_windows = {}
@@ -15509,7 +15509,7 @@ class Launcher(QWidget):
         host = bridge = None
         try:
             bridge = create_git_bridge(self, GIT_COMMIT_OPTIONS) if work else None
-            host = open_host(LAUNCH_HOME, STATE, self.expander().values.get('studio_root', ''), real=real, git_runner=bridge.call if bridge else None)
+            host = open_host(LAUNCH_HOME, STATE, self.expander().values.get('studio_root', ''), real=real, git_runner=bridge.call if bridge else None, document_path=document_path)
             def closed(window):
                 if windows.get(key) is window:
                     windows.pop(key, None)

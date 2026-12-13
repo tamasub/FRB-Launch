@@ -48,16 +48,22 @@ def load_container(path):
         raise
 
 
-def open_host(home, state, configured=None, *, real=False, git_runner=None):
+def open_host(home, state, configured=None, *, real=False, git_runner=None, document_path=None):
     home, state = Path(home), Path(state)
-    module = load_container(find_container(home, configured))
+    container = find_container(home, configured)
+    module = load_container(container)
+    if document_path is not None:
+        document_path = Path(document_path)
+        if not document_path.is_absolute():
+            document_path = container / "templates" / document_path
+        document_path = document_path.resolve()
     if not real and git_runner is None:
-        return module.ConsoleHost(home/'config', history_path=state/'UserConfig/logos_history.json')
+        return module.ConsoleHost(home/'config', history_path=state/'UserConfig/logos_history.json', document_path=document_path)
     if git_runner is not None:
         def lazy_source(value, params):
             return qiita_source_for_launch(home, state)(value, params)
-        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json')
-    return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用', history_path=state/'UserConfig/logos_history.json')
+        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json', document_path=document_path)
+    return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用', history_path=state/'UserConfig/logos_history.json', document_path=document_path)
 
 
 def qiita_source_for_launch(home, state):
