@@ -6,6 +6,7 @@ import json
 # The container is an external Python package. Ensure its stdlib dependencies
 # are discoverable by PyInstaller even though the package is loaded at runtime.
 import http.server
+import sqlite3
 import secrets
 import threading
 from threading import Event, Lock
@@ -62,7 +63,7 @@ def open_host(home, state, configured=None, *, real=False, git_runner=None, docu
     if git_runner is not None:
         def lazy_source(value, params):
             return qiita_source_for_launch(home, state)(value, params)
-        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json', document_path=document_path, node=resolve_node(home, container.parents[1]) or False)
+        return module.ConsoleHost(home/'config', lazy_source, '業務Console・更新は確認後', git_runner=git_runner, history_path=state/'UserConfig/logos_history.json', document_path=document_path, node=resolve_node(home, container.parents[1]) or False, sql_confirm=lambda intent: git_runner('sql_confirm',intent))
     return module.ConsoleHost(home/'config', qiita_source_for_launch(home,state), 'Qiita実データ・読み取り専用', history_path=state/'UserConfig/logos_history.json', document_path=document_path)
 
 
@@ -174,6 +175,10 @@ def create_git_bridge(launcher, config):
                     raise RuntimeError('別の処理が実行中です')
                 controller._action_running = locked = True
                 intent = job['intent']
+                if job['kind']=='sql_confirm':
+                    detail = '\n'.join([str(intent['path']), intent['sql'], json.dumps(intent['parameters'],ensure_ascii=False), '更新対象: '+str(intent['count'])+'件'])
+                    job['result'] = launcher.ask_remote_confirmation('SQL更新 — 実行確認', detail, owner=self.owner, warning=True, yes_text='更新', no_text='キャンセル') == QMessageBox.StandardButton.Yes
+                    return
                 display = processing_display()
                 push = job['kind']=='ready_push'
                 action = 'Git Push' if push else 'Git Commit'

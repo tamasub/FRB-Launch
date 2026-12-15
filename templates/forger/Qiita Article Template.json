@@ -25,5 +25,5 @@
       }
     ]
   },
-  "body": "---\ntitle: \"Qiita Article\"\nactions: [\"qiita.publish\"]\ntags: []\nprivate: true\nqiita_id: \"\"\nimage_root: \"%images_Root_FRB_Images%\"\nimage_storage_mode: \"hash\"\n---\n# %title%\n\n\n"
+  "body": "---\ntitle: \"Qiita Article\"\nactions: [\"qiita.publish\"]\ntags: [\"FRB研究所\",\"AI協働\",\"Logos\",\"python\",\"個人開発\"]\nprivate: true\nqiita_id: \"\"\nimage_root: \"%images_Root_FRB_Images%\"\nimage_storage_mode: \"hash\"\n---\n\n\n\n"
 }
