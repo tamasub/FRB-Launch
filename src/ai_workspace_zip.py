@@ -11,14 +11,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 # Select by responsibility, not by a blanket recursive copy of FRB_Apps.
 LAUNCH_DIRS = ('src', 'scripts', 'tests', 'defs', 'defaults', 'templates', 'config', 'assets', 'examples', 'tools')
 LAUNCH_ROOT_SUFFIXES = {'.py', '.ps1', '.bat', '.cmd', '.spec', '.ini', '.md', '.txt', '.png', '.ico'}
-STUDIO_COMPONENT_PATHS = (
-    'components', 'container', 'defs', 'fielddefs',
-    'tools/option_settings', 'tools/change_core', 'tools/zip',
-    'tests/option_settings', 'tests/change_core', 'tests/definition', 'tests/search',
-    'wwwroot/js/responsibilities', 'wwwroot/js/services', 'wwwroot/js/components/choice_combo',
-    'wwwroot/js/runtime/tree_model.js', 'wwwroot/js/ui/studio_smart_search_editor.js',
-    'wwwroot/js/ui/studio_smart_search_help.js',
-    'wwwroot/js/lib/marked.min.js', 'wwwroot/js/lib/purify.min.js',
+# One source scope: the former components and studio-ui profiles combined.
+# Data and runtime files are deliberately not selected by a blanket root walk.
+STUDIO_PATHS = (
+    'components', 'container', 'defs', 'fielddefs', 'wwwroot', 'NativeShell',
+    'tests', 'tools', 'SeleniumTaste', 'studio_overlays', 'playwright.config.ts',
+    'cmd_compile_NativeShell.bat', 'cmd_make_FRBStudio_App_zip_v2.bat',
+    'count_js_steps.py', 'cmd_file_size_list.py',
     'data/json/config',
     'data/json/00_rules/frb_foundation_rules_data_v0_1.json',
     'data/json/00_rules/frb_coding_constraints_data_v0_3.json',
@@ -28,9 +27,6 @@ STUDIO_COMPONENT_PATHS = (
     'data/json/00_rules/frb_test_evidence_rules_data_v0_2.json',
     'data/json/00_rules/frb_diff_result_format_rules_data_v0_1.json',
 )
-STUDIO_UI_PATHS = ('wwwroot', 'NativeShell', 'tests', 'tools', 'SeleniumTaste',
-                   'studio_overlays', 'playwright.config.ts', 'cmd_compile_NativeShell.bat',
-                   'cmd_make_FRBStudio_App_zip_v2.bat', 'count_js_steps.py', 'cmd_file_size_list.py')
 MERMAID = 'wwwroot/js/lib/mermaid'
 # Neither user settings nor generated reports belong in the AI handoff.
 SKIP_DIRS = {'.git', '.venv', 'venv', '.venv_backup', '__pycache__', '.pytest_cache',
@@ -61,7 +57,8 @@ REQUIRED_STUDIO = ('components/generic_editor/editor.js', 'components/generic_ed
                    'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/components/choice_combo/choice_combo.css',
                    'wwwroot/js/ui/studio_smart_search_help.js',
                    'data/json/config/validation_type_registry_v0_1.json',
-                   'defs/document/frb_document_view_def_v0_1.json')
+                   'defs/document/frb_document_view_def_v0_1.json',
+                   'wwwroot/index.html', 'NativeShell/Program.cs', 'NativeShell/NativeShellForm.cs')
 
 
 def _is_link(path: Path) -> bool:
@@ -78,7 +75,7 @@ def _excluded(rel: Path, *, with_mermaid: bool) -> bool:
         return True
     if not with_mermaid and parts[:4] == ('wwwroot', 'js', 'lib', 'mermaid'):
         return True
-    if parts[:3] == ('wwwroot', 'data', 'json'):
+    if parts[:2] == ('wwwroot', 'data'):
         return True
     name = rel.name.casefold()
     return (rel.suffix.casefold() in SKIP_SUFFIXES or name in {'.env', '.launch_home_ready', '.frb_launch_data_name_v1'}
@@ -124,11 +121,8 @@ def make_ai_zip(launch_root, studio_root=None, *, studio_ui=False, with_mermaid=
     launch_paths = list(LAUNCH_DIRS) + [p.name for p in launch.iterdir()
         if p.is_file() and (p.suffix.casefold() in LAUNCH_ROOT_SUFFIXES or p.name == '.gitignore')]
     launch_files = _collect(launch, launch_paths)
-    studio_paths = list(STUDIO_COMPONENT_PATHS)
-    if studio_ui:
-        studio_paths.extend(STUDIO_UI_PATHS)
-    if with_mermaid:
-        studio_paths.append(MERMAID)
+    # studio_ui is accepted for existing callers; the unified scope is always used.
+    studio_paths = STUDIO_PATHS
     studio_files = _collect(studio, studio_paths, with_mermaid=with_mermaid)
     _require(launch_files, REQUIRED_LAUNCH, 'FRB_Launch')
     _require(studio_files, REQUIRED_STUDIO, 'FRB_Studio')
@@ -137,13 +131,13 @@ def make_ai_zip(launch_root, studio_root=None, *, studio_ui=False, with_mermaid=
     check_source_contracts(launch)
     groups = {'FRB_Launch': launch_files, 'FRB_Studio': studio_files}
     manifest = {
-        'purpose': 'AI development handoff; not a full backup or deployable distribution',
-        'profile': 'studio-ui' if studio_ui else 'components',
+        'purpose': 'AI development handoff (components + Studio UI source); not a full backup or deployable distribution',
+        'profile': 'components',
         'created_at': datetime.now().astimezone().isoformat(timespec='seconds'),
         'quality_checks': ['check_dialog_contract.py: PASS', 'check_context_menu_contract.py: PASS', 'check_common_responsibilities.py: PASS'],
         'mermaid_included': with_mermaid,
         'selected_studio_paths': studio_paths,
-        'excluded': ['UserConfig', 'runtime DB/logs', 'bulk Studio business data and Markdown',
+        'excluded': ['UserConfig', 'runtime DB/logs', 'bulk Studio business data and Markdown', 'wwwroot/data',
                      'build artifacts/caches', 'Launch docs/reports',
                      *([] if with_mermaid else [MERMAID])],
         'projects': {name: {'files': len(files), 'source_bytes': sum(p.stat().st_size for p in files.values())}

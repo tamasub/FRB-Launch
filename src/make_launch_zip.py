@@ -51,9 +51,9 @@ def make_zip(root):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--ai', action='store_true', help='Combined Launch + Studio development source ZIP')
+    parser.add_argument('--ai', action='store_true', help='Combined Launch + Studio development source ZIP (including Studio UI)')
     parser.add_argument('--studio-root', type=Path, help='Override sibling FRB_Studio source root')
-    parser.add_argument('--studio-ui', action='store_true', help='Include the wider Studio application source')
+    parser.add_argument('--studio-ui', action='store_true', help=argparse.SUPPRESS)  # Legacy option; Studio UI is always included
     parser.add_argument('--with-mermaid', action='store_true', help='Include existing Mermaid library')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]

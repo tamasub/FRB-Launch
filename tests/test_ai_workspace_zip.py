@@ -1,128 +1,164 @@
 """Development handoff archive contract, without GUI or external runtimes."""
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
-import pytest
 import make_launch_zip
 from ai_workspace_zip import make_ai_zip, REQUIRED_LAUNCH, REQUIRED_STUDIO
 
 
-@pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    launch = tmp_path / 'FRB_Launch'
-    studio = tmp_path / 'FRB_Studio'
-    def put(root, name, text='fixture'):
-        p = root / name
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding='utf-8')
+class WorkspaceZipTests(unittest.TestCase):
+    def setUp(self):
+        tmp=TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.launch=self.root/'FRB_Launch'
+        self.studio=self.root/'FRB_Studio'
+        for root, required in [(self.launch, REQUIRED_LAUNCH),(self.studio, REQUIRED_STUDIO)]:
+            for name in required:
+                self.put(root,name)
+        self.calls=[]
+        # The actual quality gates are tested independently; verify entry point invokes them.
+        self.gate=patch.object(make_launch_zip,'check_source_contracts',self.calls.append)
+        self.gate.start()
+        self.addCleanup(self.gate.stop)
+
+    @staticmethod
+    def put(root,name,text='fixture'):
+        p=root/name
+        p.parent.mkdir(parents=True,exist_ok=True)
+        p.write_text(text,encoding='utf-8')
         return p
-    for root, required in [(launch, REQUIRED_LAUNCH), (studio, REQUIRED_STUDIO)]:
-        for name in required:
-            put(root, name)
-    # The actual quality-gate implementations are tested independently;
-    # this fixture checks that the packaging entry point invokes them.
-    calls = []
-    monkeypatch.setattr(make_launch_zip, 'check_source_contracts', calls.append)
-    return launch, studio, put, calls
+
+    def test_default_unified_scope_and_unchanged_source(self):
+        launch,studio,put=self.launch,self.studio,self.put
+        kept=put(studio,'components/table_editor/日本語.md','表の仕様\n')
+        required_extra=('wwwroot/js/ui/other.js','wwwroot/css/example.css',
+                        'NativeShell/NativeLaunchOptions.cs','tests/ui/keep.mjs',
+                        'SeleniumTaste/keep.mjs','studio_overlays/keep.json',
+                        'tools/option_settings/tests/keep.mjs')
+        for name in required_extra: put(studio,name)
+        put(launch,'UserConfig/private.json')
+        put(launch,'templates/forger/Qiita Article Template.json')
+        put(launch,'defaults/forger/obsolete.json')
+        put(launch,'tools/FRB_Window_Inspector/reports/report.json')
+        put(launch,'src/__pycache__/a.pyc')
+        put(launch,'src/.env')
+        put(launch,'assets/_bk/backup.png')
+        put(launch,'src/file_index.db-wal')
+        put(studio,'data/json/01_main/private.json')
+        put(studio,'data/markdown/99_temp/report.md')
+        put(studio,'wwwroot/data/json/private.json')
+        put(studio,'wwwroot/data/markdown/private.md')
+        put(studio,'wwwroot/js/lib/mermaid/mermaid.min.js')
+        put(studio,'NativeShell/bin/Program.exe')
+        before=kept.read_bytes()
+        target=make_ai_zip(launch)
+        self.assertEqual(self.calls,[launch])
+        self.assertEqual(target.parent,launch/'app_zip')
+        self.assertTrue(target.name.startswith('FRB_Apps_AI_components_'))
+        self.assertEqual(kept.read_bytes(),before)
+        with ZipFile(target) as z:
+            names=set(z.namelist())
+            self.assertIsNone(z.testzip())
+            self.assertIn('FRB_Launch/templates/forger/Qiita Article Template.json',names)
+            self.assertNotIn('FRB_Launch/defaults/forger/obsolete.json',names)
+            self.assertTrue({f'FRB_Launch/{p}' for p in REQUIRED_LAUNCH}<=names)
+            self.assertTrue({f'FRB_Studio/{p}' for p in (*REQUIRED_STUDIO,*required_extra)}<=names)
+            self.assertEqual(z.read('FRB_Studio/components/table_editor/日本語.md'),before)
+            for forbidden in ('UserConfig/','/reports/','__pycache__/','/.env','/_bk/','.db-wal',
+                              '/01_main/','/99_temp/','/mermaid/','/bin/','/wwwroot/data/'):
+                self.assertFalse(any(forbidden in n for n in names),forbidden)
+            manifest=json.loads(z.read('AI_WORKSPACE_MANIFEST.json'))
+            self.assertEqual(manifest['profile'],'components')
+            self.assertFalse(manifest['mermaid_included'])
+            self.assertIn('wwwroot',manifest['selected_studio_paths'])
+            self.assertIn('NativeShell',manifest['selected_studio_paths'])
+            self.assertEqual(len(manifest['selected_studio_paths']),len(set(manifest['selected_studio_paths'])))
+            for app,values in manifest['projects'].items():
+                self.assertEqual(values['files'],len([n for n in names if n.startswith(app+'/')]))
+
+    def test_legacy_option_same_scope_and_mermaid_optional(self):
+        launch,studio,put=self.launch,self.studio,self.put
+        put(studio,'wwwroot/js/lib/mermaid/mermaid.min.js')
+        put(studio,'NativeShell/bin/Program.exe')
+        put(studio,'wwwroot/data/json/private.json')
+        default=make_ai_zip(launch)
+        legacy=make_ai_zip(launch,studio_ui=True)
+        mermaid=make_ai_zip(launch,with_mermaid=True)
+        self.assertEqual(len({default,legacy,mermaid}),3)
+        for target in (default,legacy,mermaid):
+            self.assertTrue(target.name.startswith('FRB_Apps_AI_components_'))
+        with ZipFile(default) as a,ZipFile(legacy) as b,ZipFile(mermaid) as c:
+            names=set(a.namelist())
+            self.assertEqual(names,set(b.namelist()))
+            self.assertEqual({n:a.read(n) for n in names if n!='AI_WORKSPACE_MANIFEST.json'},
+                             {n:b.read(n) for n in names if n!='AI_WORKSPACE_MANIFEST.json'})
+            self.assertEqual(set(c.namelist())-names,{'FRB_Studio/wwwroot/js/lib/mermaid/mermaid.min.js'})
+            self.assertIn('FRB_Studio/NativeShell/Program.cs',c.namelist())
+            self.assertIn('FRB_Studio/wwwroot/index.html',c.namelist())
+            self.assertTrue(json.loads(c.read('AI_WORKSPACE_MANIFEST.json'))['mermaid_included'])
+
+    def test_missing_source_fails_without_artifact(self):
+        for missing in ('components/generic_editor/editor.js','wwwroot/index.html','NativeShell/Program.cs','NativeShell/NativeShellForm.cs'):
+            with self.subTest(missing=missing):
+                p=self.studio/missing
+                p.unlink()
+                with self.assertRaisesRegex(FileNotFoundError,missing.replace('.','\\.')):
+                    make_ai_zip(self.launch)
+                self.assertFalse(list(self.launch.glob('app_zip/*.zip')))
+                self.assertFalse(self.calls)
+                self.put(self.studio,missing)
+
+    def test_quality_gate_failure_leaves_no_zip(self):
+        with patch.object(make_launch_zip,'check_source_contracts',side_effect=RuntimeError('contract violation')):
+            with self.assertRaisesRegex(RuntimeError,'contract violation'):
+                make_ai_zip(self.launch)
+        self.assertFalse(list(self.launch.glob('app_zip/*.zip')))
+
+    def test_symlink_to_outside_not_included(self):
+        outside=self.put(self.root,'external/private.txt')
+        try:
+            (self.studio/'components/external').symlink_to(outside.parent,target_is_directory=True)
+            (self.launch/'src/private.txt').symlink_to(outside)
+        except (OSError,NotImplementedError):
+            self.skipTest('symlink creation not available')
+        with ZipFile(make_ai_zip(self.launch)) as z:
+            self.assertFalse(any('private.txt' in n for n in z.namelist()))
+
+    def test_original_zip_still_works(self):
+        root=self.root/'backup'
+        self.put(root,'src/sample.py','pass')
+        with ZipFile(make_launch_zip.make_zip(root)) as z:
+            self.assertEqual(z.namelist(),['src/sample.py'])
+
+    def test_cli_default_and_legacy_command(self):
+        # Exercise the real CLI in a synthetic workspace with harmless quality-gate fixtures.
+        real_src=Path(make_launch_zip.__file__).parent
+        for file in ('make_launch_zip.py','ai_workspace_zip.py'):
+            shutil.copyfile(real_src/file,self.launch/'src'/file)
+        for gate in ('check_dialog_contract.py','check_context_menu_contract.py','check_common_responsibilities.py'):
+            self.put(self.launch,'scripts/'+gate,'print("fixture gate executed")\n')
+        base=[sys.executable,str(self.launch/'src/make_launch_zip.py'),'--ai']
+        for argv in (base,base+['--studio-ui']):
+            result=subprocess.run(argv,capture_output=True,text=True,check=True)
+            self.assertEqual(result.stdout.count('fixture gate executed'),3)
+        products=sorted((self.launch/'app_zip').glob('FRB_Apps_AI_components_*.zip'))
+        self.assertEqual(len(products),2)
+        for product in products:
+            with ZipFile(product) as z:
+                self.assertIn('FRB_Studio/wwwroot/index.html',z.namelist())
+                self.assertIn('FRB_Studio/NativeShell/Program.cs',z.namelist())
+        # Legacy flag is accepted but not shown as an alternative profile.
+        result=subprocess.run([sys.executable,str(self.launch/'src/make_launch_zip.py'),'--help'],capture_output=True,text=True,check=True)
+        self.assertNotIn('--studio-ui',result.stdout)
 
 
-def test_default_scope_and_unchanged_source(workspace):
-    launch, studio, put, calls = workspace
-    kept = put(studio, 'components/table_editor/日本語.md', '表の仕様\n')
-    put(studio, 'tools/option_settings/tests/keep.mjs')
-    put(launch, 'UserConfig/private.json')
-    put(launch, 'templates/forger/Qiita Article Template.json')
-    put(launch, 'defaults/forger/obsolete.json')
-    put(launch, 'tools/FRB_Window_Inspector/reports/report.json')
-    put(launch, 'src/__pycache__/a.pyc')
-    put(launch, 'src/.env')
-    put(launch, 'assets/_bk/backup.png')
-    put(launch, 'src/file_index.db-wal')
-    put(studio, 'data/json/01_main/private.json')
-    put(studio, 'data/markdown/99_temp/report.md')
-    put(studio, 'wwwroot/js/lib/mermaid/mermaid.min.js')
-    put(studio, 'wwwroot/js/ui/other.js')
-    put(studio, 'NativeShell/Program.cs')
-    before = kept.read_bytes()
-    target = make_ai_zip(launch)
-    assert calls == [launch]
-    assert target.parent == launch / 'app_zip'
-    assert kept.read_bytes() == before
-    with ZipFile(target) as z:
-        names = set(z.namelist())
-        assert z.testzip() is None
-        assert 'FRB_Launch/templates/forger/Qiita Article Template.json' in names
-        assert 'FRB_Launch/defaults/forger/obsolete.json' not in names
-        assert {f'FRB_Launch/{p}' for p in REQUIRED_LAUNCH} <= names
-        assert {f'FRB_Studio/{p}' for p in REQUIRED_STUDIO} <= names
-        assert z.read('FRB_Studio/components/table_editor/日本語.md') == before
-        for forbidden in ('UserConfig/', '/reports/', '__pycache__/', '/.env', '/_bk/', '.db-wal',
-                          '/01_main/', '/99_temp/', '/mermaid/', '/other.js', '/NativeShell/'):
-            assert not any(forbidden in n for n in names), forbidden
-        manifest = json.loads(z.read('AI_WORKSPACE_MANIFEST.json'))
-        assert manifest['profile'] == 'components'
-        assert manifest['mermaid_included'] is False
-        for app, values in manifest['projects'].items():
-            assert values['files'] == len([n for n in names if n.startswith(app+'/')])
-
-
-def test_expanded_scope_and_mermaid_are_independent(workspace):
-    launch, studio, put, _ = workspace
-    put(studio, 'NativeShell/Program.cs')
-    put(studio, 'NativeShell/bin/Program.exe')
-    put(studio, 'wwwroot/index.html')
-    put(studio, 'wwwroot/data/json/private.json')
-    put(studio, 'wwwroot/js/lib/mermaid/mermaid.min.js')
-    put(studio, 'data/json/01_main/private.json')
-    first = make_ai_zip(launch, studio_ui=True)
-    second = make_ai_zip(launch, with_mermaid=True)
-    assert first != second
-    with ZipFile(first) as z:
-        names = z.namelist()
-        assert 'FRB_Studio/NativeShell/Program.cs' in names
-        assert 'FRB_Studio/wwwroot/index.html' in names
-        assert not any('/mermaid/' in n or '/bin/' in n or 'private.json' in n for n in names)
-    with ZipFile(second) as z:
-        names = z.namelist()
-        assert 'FRB_Studio/wwwroot/js/lib/mermaid/mermaid.min.js' in names
-        assert 'FRB_Studio/NativeShell/Program.cs' not in names
-
-
-def test_missing_source_fails_without_artifact(workspace):
-    launch, studio, _, calls = workspace
-    (studio / REQUIRED_STUDIO[0]).unlink()
-    with pytest.raises(FileNotFoundError, match='generic_editor/editor.js'):
-        make_ai_zip(launch)
-    assert not list(launch.glob('app_zip/*.zip'))
-    assert not calls
-
-
-def test_quality_gate_failure_leaves_no_zip(workspace, monkeypatch):
-    launch, _, _, _ = workspace
-    def reject(_):
-        raise RuntimeError('contract violation')
-    monkeypatch.setattr(make_launch_zip, 'check_source_contracts', reject)
-    with pytest.raises(RuntimeError, match='contract violation'):
-        make_ai_zip(launch)
-    assert not list(launch.glob('app_zip/*.zip'))
-
-
-def test_symlink_to_outside_not_included(workspace, tmp_path):
-    launch, studio, put, _ = workspace
-    outside = put(tmp_path, 'external/private.txt')
-    try:
-        (studio/'components/external').symlink_to(outside.parent, target_is_directory=True)
-        (launch/'src/private.txt').symlink_to(outside)
-    except (OSError, NotImplementedError):
-        pytest.skip('symlink creation not available')
-    with ZipFile(make_ai_zip(launch)) as z:
-        assert not any('private.txt' in n for n in z.namelist())
-
-
-def test_original_zip_still_works(tmp_path):
-    root = tmp_path / 'launch'
-    (root/'src').mkdir(parents=True)
-    (root/'src/sample.py').write_text('pass', encoding='utf-8')
-    with ZipFile(make_launch_zip.make_zip(root)) as z:
-        assert z.namelist() == ['src/sample.py']
+if __name__=='__main__':
+    unittest.main()

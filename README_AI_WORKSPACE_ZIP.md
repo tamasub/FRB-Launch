@@ -2,6 +2,8 @@
 
 既存の全体バックアップ・配布用ZIPとは別に、LaunchとStudioの関連ソースを一回で共有する。
 
+2026-12-17: components版とStudio UI版の収録範囲を統合。通常起動だけでStudio本体の開発ソースも共有できる。成果物名は従来のcomponents版を維持する。
+
 ## 起動
 
 `F:\FRB_Apps\FRB_Launch\_make_frb_apps_ai_zip.bat` を起動する。
@@ -12,38 +14,38 @@ Python標準ライブラリだけで生成できる。アプリの再ビルド�
 成功時は出力フォルダーを開く。失敗時はコンソールを保持する。
 ZIP内部は `FRB_Launch/` と `FRB_Studio/` の相対パス、および `AI_WORKSPACE_MANIFEST.json`。
 
-## 対象を切り替える
+毎回このBAT一つでよい。従来の `--studio-ui` は互換性のため受け付けるが、指定の有無で収録範囲やファイル名は変わらない。
 
-PowerShellでLaunchルートから:
-
-```powershell
-# 通常: コンポーネント開発・Launch接続
-.\_make_frb_apps_ai_zip.bat
-# Studio本体の画面、NativeShell、テスト等まで必要な場合
-.\_make_frb_apps_ai_zip.bat --studio-ui
-# Mermaidライブラリ自体が検証に必要な場合のみ追加
-.\_make_frb_apps_ai_zip.bat --with-mermaid
-# Studioのソースが別の場所にある場合
-.\_make_frb_apps_ai_zip.bat --studio-root "D:\FRB_Studio"
-```
-
-`--studio-ui` と `--with-mermaid` は併用可能。Studioルートの既定値はLaunchと同じ親フォルダーの `FRB_Studio`。インストール済みアプリや過去のZIPへ自動フォールバックしない。
+例外的にMermaidライブラリ自体が検証に必要な場合のみ `--with-mermaid` を指定する。Studioソースが異なる場所にある場合は `--studio-root "D:\FRB_Studio"` を指定する。Studioルートの既定値はLaunchと同じ親フォルダーの `FRB_Studio`。インストール済みアプリや過去のZIPへ自動フォールバックしない。
 
 ## 対象範囲
 
-- Launch: src, scripts, tests, defs, defaults, config, assets, examples, tools、ルート直下の開発用ファイル。大きな資料、旧バックアップ、ウィンドウ検査レポート、ユーザー設定、ビルド成果物等は除く。
-- Studio: components 全体、defs、fielddefs、Option Settings、Change Core、関連テスト、検索・定義・差分関連JS、共通レジストリと主要開発ルール。CodeMirrorは含む。通常はNativeShell、その他のStudio画面、Mermaid本体を含めない。
-- `--studio-ui`: Studioのwwwroot、NativeShell、tests、tools、SeleniumTaste、studio_overlays等の開発ソースを追加する。業務データ全体は追加しない。
-- `--with-mermaid`: 現在の `wwwroot/js/lib/mermaid` を追加する。
+- Launch: src, scripts, tests, defs, defaults, config, assets, examples, tools、ルート直下の開発用ファイル。
+- Studio: components、container、defs、fielddefs、wwwroot、NativeShell、tests、tools、SeleniumTaste、studio_overlays、主要開発スクリプト、共通レジストリと主要開発ルール。
+- CodeMirrorは含む。Mermaid本体のみ通常は除く（特に必要な場合は上記オプション）。
+- bulk data、Markdown、ユーザー設定、wwwroot/data（公開用データ）、レポート、旧バックアップ、ビルド成果物などは含めない。共通レジストリと主要開発ルールは指定した正本を収録する。
 
-選択範囲は `src/ai_workspace_zip.py` に一元定義する。今後、新しい依存ソースやルールの版を追加する際は、必要に応じて対象を更新する。
+選択範囲は `src/ai_workspace_zip.py` の `STUDIO_PATHS` に一元定義する。旧components/STUDIO_UIの別の一覧は持たない。
 
 ## 品質・制約
 
-- 既存 `make_launch_zip.py` と同じダイアログ・コンテキストメニュー品質チェックを実行する。チェックの緩和は行わない。
-- 主要ソースが欠けていた場合はエラーで停止する。欠けたまま成功としない。
+- 既存 `make_launch_zip.py` と同じダイアログ・コンテキストメニュー・共通責務品質チェックを実行する。チェックの緩和は行わない。
+- 主要ソースが欠けていた場合はエラーで停止する。Studio UIの起点（wwwroot/index.html、NativeShell/Program.cs、NativeShell/NativeShellForm.cs）も必須とする。旧components ZIPだけを展開した不完全なStudioソースからは生成できない。
 - キャッシュ・ユーザー設定フォルダー・DB・ログ・アーカイブ・ビルド成果物を除外。シンボリックリンク、Windows reparse pointは追跡しない。
 - ZIP内のファイル名と元ファイルのバイト列を保持。ZIPをCRC検証し、失敗時は不完全な生成物を削除する。元ソースの書き換えはしない。
 - 既存の `_make_launch_zip.bat` とStudioのフルZIP生成は維持する。
 - このZIPはAIへの開発資料共有用で、完全なバックアップや配布パッケージではない。全テスト実行に必要な追加データ・ライブラリを省く場合がある。
 - フォルダー単位の除外は匿名化ではない。収録したconfig、defs、例、テスト、コード等に個人パスや機密情報が含まれる可能性があるので共有前に確認する。
+
+## 差分適用
+
+基準: FRB_Apps_AI_components_20261217_203056_647602.zip。
+FRB_Apps直下へ上書きする。BAT変更・削除対象なし。Studio側の変更なし。incident_file/phaseの指定がないため既存インシデントを推測して更新しない。
+
+## 今回の検証結果・Foundation 028
+
+- Python標準unittest 7件 PASS: 通常範囲と除外、旧指定との内容一致、Mermaid追加時の範囲、必須UIソース欠落時の停止、品質ゲート失敗時の生成なし、リンク除外、旧バックアップ、CLI呼び出しを確認。実ファイルを持つ合成ワークスペースによるテスト。`FRB_Launch` から `PYTHONPATH=src python -m unittest discover -s tests -p test_ai_workspace_zip.py -v`（PowerShellでは先に `$env:PYTHONPATH='src'`）。
+- 添付Launchソースの実品質ゲート（ダイアログ、コンテキストメニュー、共通責務）3件 PASS。
+- 添付ZIPは旧components範囲のためNativeShellとwwwroot/index.htmlが未収録。新しい必須条件で正しく生成を拒否し、不完全なZIPを生成しなかったことを確認した。Windows実機の完全ソースからの生成は未確認。
+- JS/UI・業務処理・個別Executor・既存通常バックアップの変更なし。既存選択処理、除外、CRC検証、品質チェックを再利用。対象範囲の定義を1本化（旧 --studio-ui は互換指定としてのみ残す）。
+- 変更製品コード2ファイルの物理行: 245 → 239（-6行、テストとREADMEを除く）。Family全体の有効Stepは未計測。人間承認は未実施。
