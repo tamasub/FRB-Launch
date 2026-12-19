@@ -2,7 +2,7 @@
 import ctypes
 from ctypes import wintypes
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from filesystem_visibility import is_hidden_attribute
 import subprocess
 from process_runner import run_internal_process
@@ -168,9 +168,10 @@ def git_repository_env():
     return env
 
 
-def _git(repo, *arguments, timeout=30):
+def _git(repo, *arguments, timeout=30, input_text=None):
     result = run_internal_process(['git', *arguments], cwd=str(repo),
-                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=git_repository_env())
+                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=git_repository_env(),
+                            **({'input': input_text} if input_text is not None else {}))
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()
         raise RuntimeError(f'Git {" ".join(arguments[:2])} 失敗: {detail or result.returncode}')
@@ -259,7 +260,7 @@ def git_commit_preview(options, *, allow_empty=False):
             'include_untracked': options.get('include_untracked', False)}
 
 
-def commit_tracked_changes(repository, message, include_untracked=False, *, allow_empty=False, before_commit=None):
+def commit_tracked_changes(repository, message, include_untracked=False, *, allow_empty=False, before_commit=None, selected_paths=None):
     """Commit repository changes; selected filename is only the message."""
     if not isinstance(message, str) or not message.strip() or '\n' in message or '\r' in message:
         raise ValueError('コミットメッセージを1行で入力してください')
@@ -268,6 +269,30 @@ def commit_tracked_changes(repository, message, include_untracked=False, *, allo
     top = Path(_git(repository, 'rev-parse', '--show-toplevel').strip()).resolve()
     if top != repository.resolve():
         raise ValueError('リポジトリのルートではありません')
+    if selected_paths is not None:
+        # Explicit approved file paths, never directory-wide staging. The
+        # NUL-delimited file input avoids command-line length/quoting limits.
+        selected=set(selected_paths)
+        for path in selected:
+            rel=PurePosixPath(path)
+            if not path or rel.is_absolute() or Path(path).is_absolute() or '..' in rel.parts or rel.as_posix()!=path or '\x00' in path:
+                raise ValueError('Git同期対象の相対パスが不正です')
+        def pathspec(paths):
+            return ''.join(':(top,literal)'+path+'\0' for path in sorted(paths))
+        deleted=set(_git(repository,'diff','--cached','--name-only','--diff-filter=D','--no-renames','-z').split('\0'))
+        to_stage={path for path in selected if not (path in deleted and not os.path.lexists(repository/path))}
+        if to_stage:
+            # Selected paths have already been approved, including tracked
+            # images under an ignored directory; never force-add other paths.
+            _git(repository,'add','-A','-f','--pathspec-from-file=-','--pathspec-file-nul',timeout=60,input_text=pathspec(to_stage))
+        staged=set(_git(repository,'diff','--cached','--name-only','--no-renames','-z').split('\0')) & selected
+        if not staged:
+            if allow_empty: return ''
+            raise ValueError('ステージングされた変更はありません')
+        if before_commit is not None: before_commit()
+        # --only leaves any existing staged, excluded files in the index.
+        _git(repository,'commit','--only','-m',message.strip(),'--pathspec-from-file=-','--pathspec-file-nul',timeout=120,input_text=pathspec(staged))
+        return _git(repository,'log','-1','--format=%h %s').strip()
     _git(repository, 'add', '-A' if include_untracked else '-u', timeout=60)
     status = run_internal_process(['git', 'diff', '--cached', '--quiet'], cwd=str(repository),
                             capture_output=True, text=True, errors='replace', timeout=30, env=git_repository_env())

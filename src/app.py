@@ -15295,6 +15295,7 @@ class Launcher(QWidget):
             self.error('宝箱から探索を起動できません: ' + str(exc))
 
     def open_generic_document(self, filename, *, dock=False):
+        startup_started = time.monotonic()
         from option_settings_window import OptionSettingsWindow
         path = Path(filename).resolve(strict=True)
         key = os.path.normcase(str(path))
@@ -15337,7 +15338,7 @@ class Launcher(QWidget):
                 show_notice=self.show_launch_notice,
                 redock_document=self.redock_generic_document,
                 run_action=self.run_forge_action, git_options=GIT_COMMIT_OPTIONS, exp_roots=exp_roots,
-                workspace=workspace)
+                workspace=workspace, startup_started=startup_started)
             dialog.setAttribute(Qt.WA_DeleteOnClose, True)
             workspace.add_session(dialog)
         except Exception:

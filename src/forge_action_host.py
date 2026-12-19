@@ -96,6 +96,7 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
             raise ValueError('表示定義が不正です')
     registered = action.get('action_ref')
     trusted_preflight = False
+    trusted_auto_save = False
     registry_path = Path(launch_home) / 'defaults' / 'forger_actions.json'
     registry_bytes = None
     if registered is not None:
@@ -106,6 +107,7 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
         script = checked_script(Path(launch_home)/entry['script'], extended=True)
         if not script.is_relative_to(src): raise ValueError('共通Actionの実行先が不正です')
         trusted_preflight = entry.get('preflight') is True
+        trusted_auto_save = entry.get('auto_save_property_updates') is True
     else:
         script = checked_script(Path(document).parent / action['script'], extended=True)
     if trace:
@@ -153,6 +155,8 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
         if trusted_preflight or script in installed_preflight_actions:
             prepared=_prepare_with_feedback(script,input_path,Path(directory)/'prepared.json',controller=controller,owner=owner,trace=trace)
             sections=prepared['sections']+[dict(type='details',caption='スクリプト実行情報',value=details)]
+        if trusted_auto_save:
+            sections.append(dict(type='text',value='処理成功後の文書プロパティを書き戻し、実行時の編集内容とともに現在のJSONへ自動保存します。処理中の編集・外部変更がある場合は自動保存を中止します。'))
         title=prepared['title'] if prepared else ('Git Commit — 実行確認' if script==sample else 'FRB Forger — 実行確認')
         question=prepared['question'] if prepared else '指定されたスクリプトを実行しますか？'
         yes=prepared['yes_text'] if prepared else ('Git Commit' if script==sample else '実行')

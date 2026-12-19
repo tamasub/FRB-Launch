@@ -2,6 +2,7 @@
 import ast
 import json
 import os
+import time
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
@@ -15,7 +16,7 @@ TREE = ast.parse(SOURCE)
 def func(name, file='forger_workspace.py', **env):
     tree = TREE if file == 'forger_workspace.py' else ast.parse((ROOT/'src'/file).read_text(encoding='utf8'))
     node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
-    env.update(json=json, os=os, Path=Path)
+    env.update(json=json, os=os, Path=Path);env.setdefault('time',time)
     exec(compile(ast.Module(body=[node], type_ignores=[]), file, 'exec'), env)
     return env[name]
 
@@ -141,7 +142,7 @@ def test_path_reopen_uses_same_workspace_without_constructing_session(tmp_path):
     # Imports inside the production method are not needed by the duplicate path.
     node=next(n for n in ast.walk(ast.parse((ROOT/'src/app.py').read_text(encoding='utf8'))) if isinstance(n,ast.FunctionDef) and n.name=='open_generic_document')
     node.body=[n for n in node.body if not isinstance(n,ast.ImportFrom)]
-    env={'Path':Path,'os':os};exec(compile(ast.Module(body=[node],type_ignores=[]),'app.py','exec'),env)
+    env={'Path':Path,'os':os,'time':time};exec(compile(ast.Module(body=[node],type_ignores=[]),'app.py','exec'),env)
     assert env['open_generic_document'](launch,str(path),dock=False) is w
     w.select.assert_called_once_with(key);launch._show_forger_workspace.assert_called_once_with(w)
     assert func('generic_document_session','app.py')(launch,str(path)) is w
@@ -163,3 +164,18 @@ def test_find_shortcut_only_targets_active_document():
     w._close_pending=True
     func('request_find')(w)
     assert b._page.runJavaScript.call_count==1
+
+def test_startup_metrics_receipt_uses_native_elapsed_without_navigation():
+    summary={'trace':'web.startup.summary','metrics':{'success':1,'ready_ms':300,'finished_ms':301},'slowest_js':'/components/example.js'}
+    frame={'trace':'web.startup.frame','metrics':{'frame_ms':332,'visible':1}}
+    payload=(json.dumps(summary)+'\n'+json.dumps(frame)+'\n').encode()
+    s=NS(_stdout='',_process=NS(readAllStandardOutput=Mock(side_effect=[payload[:35],payload[35:]])),_forge_trace=Mock(),_startup_started=10.0,view=Mock())
+    trace=func('_startup_trace','option_settings_window.py',time=NS(monotonic=lambda:10.5))
+    s._startup_trace=lambda event,**fields:trace(s,event,**fields)
+    receive=func('_on_output','option_settings_window.py')
+    receive(s);s._forge_trace.assert_not_called()
+    receive(s)
+    s._forge_trace.assert_any_call('web.startup.summary',elapsed_ms=500.0,metrics=summary['metrics'],slowest_js=summary['slowest_js'])
+    s._forge_trace.assert_any_call('web.startup.frame',elapsed_ms=500.0,metrics=frame['metrics'])
+    assert s._forge_trace.call_count==2 and s._stdout==''
+    s.view.load.assert_not_called()

@@ -11,6 +11,7 @@
       ],
       "script": "src/blog/publish.py",
       "preflight": true,
+      "auto_save_property_updates": true,
       "propertyDefinitions": [
         {
           "key": "qiita_id",

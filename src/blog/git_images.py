@@ -213,17 +213,28 @@ class GitImages:
         # Protect previously published immutable images not used by this article.
         # Never silently propagate their deletion or overwrite via full sync.
         managed=re.compile(re.escape(g.prefix)+r'/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}\.(?:png|jpg|gif|webp)')
-        for path in set(state['files'])|set(state['pending']):
+        referenced={a.remote for a in assets}
+        excluded=[]
+        for path in sorted(set(state['files'])|set(state['pending'])):
             if not managed.fullmatch(path): continue
             published=g.entry(state['base'],path)
-            if published is None and path not in {a.remote for a in assets} and path not in state['pending']:
-                # A manually staged/visible unpublished hash is not automatically published.
-                raise GitError('未公開ハッシュ画像が通常同期対象です。除外設定を確認してください: '+path)
+            if published is None and path not in referenced:
+                # Unrelated unpublished images stay local even when visible or
+                # staged normally. Existing unpushed commits cannot be split
+                # safely without rewriting history: stop rather than leak them.
+                if path in state['pending']:
+                    raise GitError('本文外の未公開画像が既存の未同期コミットに含まれています。履歴を変更せず投稿を中止します: '+path)
+                excluded.append(path)
             if published is not None:
                 p=g.safe_path(path)
                 if not p.is_file() or p.read_bytes()!=published:
                     raise GitError('公開済み画像の削除・変更は通常同期できません: '+path)
         state['new']=sorted(new)
+        state['excluded_images']=excluded
+        if excluded:
+            # NUL-based status paths already captured in the approved snapshot;
+            # display the actual selected set (including rename sides separately).
+            state['changes']=[f'{value[0]} {path}' for path,value in state['files'].items() if path not in excluded]
         return state
 
     def ensure_all(self,assets,*,approved,message=SUBJECT):
@@ -242,18 +253,21 @@ class GitImages:
         current=g.status_paths();other={p:v for p,v in current.items() if p not in new}
         if g.worktree_fingerprint(other)!={p:v for p,v in state['files'].items() if p not in new} or g.head()!=state['head'] or hashlib.sha256(g.run('ls-files','--stage','-z').stdout).hexdigest()!=state['index']:
             raise GitError('確認後にGitの変更内容が変わりました。再実行してください')
-        head=state['head'];base=state['base']
+        head=state['head'];base=state['base'];excluded=set(state['excluded_images'])
+        selected=(set(state['files'])|set(new))-excluded
+        staged_tree=None
         # Only explicitly approved image paths bypass ignore. Other drafts stay ignored.
         for path in new:
             g.run('add','-f','--',path)
         if current or new:
             # Reuse Launch's full repository Add / Commit operation.
             def check_staged():
+                nonlocal staged_tree
                 if g.head()!=state['head'] or g.target()!=self.target:
                     raise GitError('Git状態が変わりました。コミットしません')
                 raw=g.run('diff','--cached','--name-only','--no-renames','-z').stdout
                 staged={p.decode('utf8') for p in raw.split(b'\0') if p}
-                if not staged.issubset(set(state['files'])|set(new)):
+                if not (staged-excluded).issubset(selected):
                     raise GitError('未承認ファイルがステージされています。コミットしません')
                 # Worktree bytes of every approved non-image file must still match.
                 actual=g.worktree_fingerprint({p:v[0] for p,v in state['files'].items() if p not in new})
@@ -262,14 +276,23 @@ class GitImages:
                 for path,a in planned.items():
                     if g.index_entry(path)!=a.content:
                         raise GitError('Gitのフィルター等で画像内容が変わりました。コミットしません: '+path)
-            committed=commit_tracked_changes(g.root,message,include_untracked=True,allow_empty=True,before_commit=check_staged)
+                if excluded:
+                    # --only re-reads selected worktree paths; record the
+                    # checked index tree and compare the commit before Push.
+                    staged_tree=g.text('write-tree')
+            committed=commit_tracked_changes(g.root,message,include_untracked=True,allow_empty=True,before_commit=check_staged,
+                                             selected_paths=selected if excluded else None)
             head=g.head()
             parents=g.text('rev-list','--parents','-n','1',head).split()
             if committed and parents != [head,state['head']]: raise GitError('コミット履歴が変化しました。Pushしません')
             raw=g.run('diff','--name-only','--no-renames','-z',state['head'],head).stdout
             changed={p.decode('utf-8') for p in raw.split(b'\0') if p}
-            if not changed.issubset(set(state['files'])|set(new)):
+            if not changed.issubset(selected):
                 raise GitError('未承認のファイルがコミットに含まれています。Pushしません')
+            if committed and staged_tree is not None:
+                raw=g.run('diff','--name-only','--no-renames','-z',staged_tree,head).stdout
+                if not {p.decode('utf-8') for p in raw.split(b'\0') if p}.issubset(excluded):
+                    raise GitError('確認済みステージ内容とコミット内容が異なります。Pushしません')
         for path,a in planned.items():
             if g.entry(head,path)!=a.content:
                 raise GitError('Gitのフィルター等で画像内容が変わりました。Pushしません: '+path)

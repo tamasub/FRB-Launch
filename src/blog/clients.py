@@ -1,13 +1,39 @@
 """REST adapters; no token is printed or included in errors."""
 import json
+import re
+import unicodedata
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
 class ApiError(RuntimeError):
-    def __init__(self, service, method, status):
+    def __init__(self, service, method, status, detail=''):
         self.status=status
-        super().__init__(f'{service} {method}: HTTP {status}' if status else f'{service} {method}: 通信に失敗しました（送信結果不明の場合があります）')
+        message=f'{service} {method}: HTTP {status}' if status else f'{service} {method}: 通信に失敗しました（送信結果不明の場合があります）'
+        super().__init__(message+('\n'+detail if detail else ''))
+
+
+def qiita_error_detail(error, token):
+    """Read only Qiita's documented JSON error fields, never dump the body."""
+    try:
+        content=error.read(8193)
+        if len(content)>8192: return ''
+        data=json.loads(content.decode('utf8'))
+        if not isinstance(data,dict): return ''
+    except Exception:
+        # A malformed response or read failure must not hide the HTTP status.
+        return ''
+    def clean(value):
+        if not isinstance(value,str): return ''
+        if token: value=value.replace(token,'[REDACTED]')
+        value=re.sub(r'(?i)\bBearer\s+[^\s,;]+','Bearer [REDACTED]',value)
+        value=' '.join(''.join(' ' if unicodedata.category(c).startswith('C') else c for c in value).split())
+        return value[:600]+('…' if len(value)>600 else '')
+    kind=clean(data.get('type'));message=clean(data.get('message'))
+    items=[]
+    if re.fullmatch(r'[A-Za-z0-9_-]{1,80}',kind): items.append('Qiita error type: '+kind)
+    if message: items.append('Qiita error message: '+message)
+    return '\n'.join(items)
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -26,7 +52,11 @@ def request(service,method,url,token=None,payload=None,raw=False):
             content=response.read(25*1024*1024+1)
             if len(content)>25*1024*1024: raise RuntimeError('API応答が大きすぎます')
             return content if raw else json.loads(content.decode('utf8'))
-    except HTTPError as e: raise ApiError(service,method,e.code) from None
+    except HTTPError as e:
+        detail=qiita_error_detail(e,token) if service=='Qiita' else ''
+        try: e.close()
+        except Exception: pass
+        raise ApiError(service,method,e.code,detail) from None
     except (URLError,TimeoutError,OSError) as e: raise ApiError(service,method,None) from None
 
 class Qiita:

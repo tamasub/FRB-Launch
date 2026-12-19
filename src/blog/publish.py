@@ -80,7 +80,8 @@ def inspect_publication(plan,config,*,qiita=None,github=None,journal=None):
     fields+=git_confirmation_sections(sync['root'],message,sync['changes'],caption='未コミット')
     fields += [dict(type='list',caption='コミット済み・未同期',items=sync['pending']),
                dict(type='list',caption='新規収録画像',items=[str(a.path.name) for a in plan.assets if a.remote in sync['new']]),
-               dict(type='warning',value='未追跡ファイル・削除を含む上記の変更をコミットし、未同期の履歴と一緒にPushします。GitHub上では一般公開されます。'),
+               dict(type='list',caption='同期除外（本文外の未公開画像・ローカルに保持）',items=sync.get('excluded_images',[])),
+               dict(type='warning',value='同期除外画像を除き、未追跡ファイル・削除を含む上記の変更をコミットし、未同期の履歴と一緒にPushします。GitHub上では一般公開されます。'),
                dict(type='text',value='Git同期成功後にQiitaへ投稿します。投稿に失敗しても同期済みの変更は公開されたままです。'),
                dict(type='details',caption='詳細情報',value='リポジトリ: '+sync['root']+'\nブランチ: '+sync['target'][2]+'\n'+describe(plan,account,existing))]
     return qiita,github,account,existing,sync,message,{'seal':seal,'title':'Qiita 投稿 — 実行確認','question':'Git同期とQiita投稿を実行しますか？','yes_text':'同期して投稿','sections':fields}
@@ -150,14 +151,16 @@ def main(argv=None):
         response=execute(plan,config,approval=approval)
         if response is None:
             result(args.output,'投稿をキャンセルしました');return 0
-        detail='記事URL: '+response['url']+'\nqiita_id: '+response['id']+'\n記事IDを編集中の文書プロパティへ返します。文書を保存してください。'
+        detail='記事URL: '+response['url']+'\nqiita_id: '+response['id']+'\n記事IDを編集中の文書プロパティへ返します。Forgerの保存結果を確認してください。'
         print(detail,flush=True);result(args.output,'Qiita投稿完了',detail,{'qiita_id':response['id']});return 0
     except Exception as e:
         # Do not print raw HTTP bodies, traceback or credential file contents.
         import yaml
         message='Front Matter のYAML形式を確認してください' if isinstance(e,yaml.YAMLError) else str(e) if isinstance(e,(ValueError,ApiError,FileNotFoundError,RuntimeError)) else type(e).__name__+'：処理に失敗しました'
         print(message,flush=True)
-        if args.output and not args.preview: result(args.output,'Qiita投稿失敗',message+'\n通信エラー時は再投稿の前にQiita上を確認してください。公開済み画像は自動削除しません。')
+        guidance=('Qiitaが投稿内容を拒否しました。上記の理由を確認してください。同名記事がある場合はQiita上の記事IDを確認してください（自動更新は行いません）。'
+                  if isinstance(e,ApiError) and e.status==422 else '通信エラー時は再投稿の前にQiita上を確認してください。')
+        if args.output and not args.preview: result(args.output,'Qiita投稿失敗',message+'\n'+guidance+'公開済み画像は自動削除しません。')
         return 1
 
 if __name__=='__main__': raise SystemExit(main())

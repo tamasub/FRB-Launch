@@ -9,6 +9,7 @@ import sys
 import os
 import shutil
 import time
+from uuid import uuid4
 import hashlib
 import math
 from urllib.parse import urlencode
@@ -110,8 +111,10 @@ class _ForgerDesktopShell(QDialog):
 
 
 class OptionSettingsWindow(QDialog):
-    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, show_notice=None, redock_document=None, run_action=None, git_options=None, exp_roots=None, workspace=None, quick_dive_path=None, treasure_folder=None):
+    def __init__(self, launch_home, state_dir, studio_root=None, parent=None, theme="light", document_path=None, *, confirm_close=None, show_notice=None, redock_document=None, run_action=None, git_options=None, exp_roots=None, workspace=None, quick_dive_path=None, treasure_folder=None, startup_started=None):
+        startup_started = time.monotonic() if startup_started is None else startup_started
         super().__init__(parent)
+        self._startup_started = startup_started
         self._workspace_owner = workspace
         self._quick_dive_path = Path(quick_dive_path).resolve() if quick_dive_path else None
         self._treasure_folder = Path(treasure_folder).resolve() if treasure_folder else None
@@ -146,9 +149,11 @@ class OptionSettingsWindow(QDialog):
         self._forge_trace = None
         if self._document_path:
             from log_manager import runtime_trace
-            self._forge_trace = runtime_trace(Path(state_dir) / 'forge.log')
-            self._forge_trace('document.open', document=self._document_path.name,
-                              native_action=callable(run_action))
+            trace = runtime_trace(Path(state_dir) / 'forge.log')
+            open_id = uuid4().hex
+            self._forge_trace = lambda event, **fields: trace(event, open_id=open_id, **fields)
+            self._startup_trace('document.open', document=self._document_path.name,
+                                native_action=callable(run_action))
         if not callable(confirm_close) or not callable(show_notice):
             raise ValueError("Launch共通確認・通知処理が必要です。")
         self._close_approved = False
@@ -184,10 +189,15 @@ class OptionSettingsWindow(QDialog):
             ensure_app_embedding_user_options(state_dir)
         # A dedicated off-the-record browser profile prevents the short-lived
         # localhost token from being persisted in normal Launch browser history.
+        profile_started = time.monotonic()
         self._profile = create_profile(self)
+        view_started = time.monotonic()
         self.view = create_view(self, profile=self._profile, page_factory=_EditorPage,
                                 page_owner=self, clipboard_origin=lambda: self._action_origin)
         self._page = self.view.page()
+        self._startup_trace('web.view.created',
+                            profile_ms=round((view_started-profile_started)*1000, 3),
+                            view_ms=round((time.monotonic()-view_started)*1000, 3))
         if self._document_path:
             self._page.setBackgroundColor(QColor('#202b29' if self._theme == 'dark' else '#edf5f0'))
         self._airgrid_windows = []
@@ -278,6 +288,10 @@ class OptionSettingsWindow(QDialog):
         self._process.readyReadStandardOutput.connect(self._on_output)
         self._process.readyReadStandardError.connect(self._on_error)
         self._process.errorOccurred.connect(lambda e: self.label.setText('起動エラー: '+self._process.errorString()))
+        if self._forge_trace:
+            self._process.started.connect(lambda: self._startup_trace('web.process.started'))
+            self._process.errorOccurred.connect(lambda e: self._startup_trace('web.process.error'))
+        self._startup_trace('web.process.start')
         self._process.start()
 
     @staticmethod
@@ -710,9 +724,12 @@ class OptionSettingsWindow(QDialog):
             self._airgrid_drag = None
         if not self._airgrid_windows: self._airgrid_dismiss_timer.stop()
 
-    def _trace_web_loaded(self, ok):
+    def _startup_trace(self, event, **fields):
         if self._forge_trace:
-            self._forge_trace('web.page.loaded', success=bool(ok))
+            self._forge_trace(event, elapsed_ms=round((time.monotonic()-self._startup_started)*1000, 3), **fields)
+
+    def _trace_web_loaded(self, ok):
+        self._startup_trace('web.page.loaded', success=bool(ok))
         # New navigation creates a new JavaScript editor and sequence counter.
         self._action_claimed_sequence = None
         self._action_poll_state = None
@@ -882,6 +899,15 @@ class OptionSettingsWindow(QDialog):
                         else:
                             self.setWindowTitle(target.name + ' — FRB Forger')
                     continue
+                if event in ('web.startup.summary', 'web.startup.frame'):
+                    # The token-protected Node endpoint validates numeric-only metrics.
+                    # Receipt time is distinct from the browser's navigation-relative clock.
+                    if self._forge_trace and isinstance(ready.get('metrics'), dict):
+                        fields = {'metrics': ready['metrics']}
+                        if isinstance(ready.get('slowest_js'), str):
+                            fields['slowest_js'] = ready['slowest_js']
+                        self._startup_trace(event, **fields)
+                    continue
                 if event in trace_fields:
                     if self._forge_trace:
                         self._forge_trace(event, **{k:ready[k] for k in trace_fields[event] if k in ready})
@@ -892,13 +918,13 @@ class OptionSettingsWindow(QDialog):
             if not 1 <= port <= 65535 or not isinstance(token,str):
                 continue
             self._action_origin = f'http://127.0.0.1:{port}/'
-            if self._forge_trace:
-                self._forge_trace('web.server.ready')
+            self._startup_trace('web.server.ready')
             query = {'token': token, 'theme': self._theme}
             if callable(self._run_action):
                 query['native'] = '1'
             if self._document_path:
                 query['airgrid_native'] = '1'
+                query['startup_trace'] = '1'
                 if getattr(self, '_workspace_owner', None) is not None:
                     query['workspace_tabs'] = '1'
                 query['editor_heights'] = json.dumps(self._editor_heights, ensure_ascii=False)
@@ -906,6 +932,7 @@ class OptionSettingsWindow(QDialog):
                 query.update(quick_dive='1', airgrid_native='1')
             elif self._treasure_folder:
                 query.update(treasure_explore='1', airgrid_native='1')
+            self._startup_trace('web.navigation.start')
             self.view.load(QUrl(self._action_origin + '?' + urlencode(query)))
             self.label.setText(str(self._document_path) if self._document_path else 'User設定は保存後に反映されます。Launchの再起動が必要な項目があります。')
 
