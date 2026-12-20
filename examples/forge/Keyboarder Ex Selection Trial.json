@@ -1,0 +1,22 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {"name": "Keyboarder Ex Selection Trial", "version": "0.1"},
+    "views": [{
+      "id": "document", "caption": "Keyboarder Ex Selection Trial",
+      "sections": [{
+        "type": "form", "dataPath": "$",
+        "fields": [
+          {"field": "folder_from_drives", "caption": "フォルダー選択（ドライブ）", "type": "file-select", "selection_mode": "folder", "initial": {"type": "Drives"}},
+          {"field": "folder_from_exp", "caption": "フォルダー選択（Files Exp）", "type": "file-select", "selection_mode": "folder", "initial": {"type": "Files_Exp_Root"}, "context_menu": true},
+          {"field": "path_from_value", "caption": "ファイル・フォルダー選択（現在のパス）", "type": "file-select", "selection_mode": "file_and_folder"},
+          {"field": "download_zip", "caption": "旧定義互換（Downloads / ZIP）", "type": "file-select", "initial_directory": "%Downloads%", "filter": "*.zip"}
+        ]
+      }]
+    }]
+  },
+  "folder_from_drives": "",
+  "folder_from_exp": "",
+  "path_from_value": "",
+  "download_zip": ""
+}

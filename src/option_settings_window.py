@@ -627,8 +627,22 @@ class OptionSettingsWindow(QDialog):
                 pass
 
     def eventFilter(self, watched, event):
+        kind = event.type()
+        # Launch's application-wide QShortcut resolves before DOM keydown.
+        # Claim only the shortcut override in our WebViews (including the
+        # Chromium focus child); leave the subsequent KeyPress to the DOM.
+        # Native Exp/List and other windows keep their existing slash routing.
+        if (kind == QEvent.Type.ShortcutOverride
+                and (event.text() == '/' or (event.key() == Qt.Key.Key_Slash and not event.text()))
+                and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier)):
+            surfaces = [getattr(self, 'view', None), *getattr(self, '_airgrid_windows', [])]
+            current = watched
+            while current is not None:
+                if any(current is surface for surface in surfaces):
+                    event.accept()
+                    return True
+                current = current.parent()
         if getattr(self, '_airgrid_windows', None):
-            kind = event.type()
             mouse_kinds = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
                            QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease)
             if kind in mouse_kinds:

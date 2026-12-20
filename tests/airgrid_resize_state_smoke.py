@@ -39,7 +39,7 @@ class Popup:
     def releaseMouse(self):self.grabbed=False
 class Base:
     def eventFilter(self,*args):return False
-kind=NS(MouseButtonPress=1,MouseButtonDblClick=2,MouseMove=3,MouseButtonRelease=4)
+kind=NS(MouseButtonPress=1,MouseButtonDblClick=2,MouseMove=3,MouseButtonRelease=4,ShortcutOverride=5)
 state=NS(pos=Point(0,0),buttons=0)
 class Cursor:
     def __init__(self,*a):pass

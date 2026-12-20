@@ -95,3 +95,12 @@ def pc_preview_row(row):
     if not is_this_pc_shortcut(row):
         return row
     return dict(row, item_kind='category', _system_drives_root=True)
+
+
+if __name__ == '__main__':
+    import json
+    import sys
+    if sys.argv[1:] != ['--json']:
+        raise SystemExit('Usage: system_drives.py --json')
+    print(json.dumps([{'label': row['title'], 'path': row['launch_browse_target']}
+                      for row in drive_rows()], ensure_ascii=True))

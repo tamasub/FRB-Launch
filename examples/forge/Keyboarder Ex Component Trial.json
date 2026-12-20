@@ -1,0 +1,65 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "Keyboarder Ex Component Trial",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "Keyboarder Ex Component Trial",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "body",
+                "type": "markdown-editor"
+              }
+            ]
+          },
+          {
+            "type": "form",
+            "dataPath": "$.image_roots",
+            "fields": [
+              {
+                "field": "images_Root_FRB_Images",
+                "caption": "画像ルート（Form）",
+                "type": "file-select",
+                "selection_mode": "folder",
+                "initial": {
+                  "type": "Files_Exp_Root"
+                },
+                "context_menu": true
+              }
+            ]
+          },
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "default_image_root",
+                "caption": "既定の画像ルート",
+                "type": "select",
+                "options": [
+                  "images_Root_FRB_Images"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "variables": {
+    "zenn_articles_root": "F:/FRB/articles"
+  },
+  "image_roots": {
+    "images_Root_FRB_Images": "F:/FRB/images"
+  },
+  "default_image_root": "images_Root_FRB_Images",
+  "body": "# Keyboarder Ex 共通部品の試用\n\n```keyboarder-ex\n{\n  \"dataPath\": \"$.variables\",\n  \"field\": \"zenn_articles_root\",\n  \"caption\": \"Zenn記事フォルダー（Markdown）\",\n  \"type\": \"file-select\",\n  \"selection_mode\": \"folder\",\n  \"initial\": {\n    \"type\": \"Files_Exp_Root\"\n  },\n  \"context_menu\": true\n}\n```\n\n右クリック → コンポーネント → Keyboarder Ex で入力部品を追加できます。\n"
+}

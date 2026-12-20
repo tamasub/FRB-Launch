@@ -1,0 +1,39 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "TextBox Component Trial",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "TextBox Component Trial",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "form_title",
+                "caption": "TextBox（Form）",
+                "type": "text",
+                "placeholder": "タイトルを入力"
+              },
+              {
+                "field": "body",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "form_title": "Formの値",
+  "data": {
+    "title": "Markdownの値",
+    "folder": "F:/FRB/images"
+  },
+  "body": "# TextBox 共通部品の試用\n\n```textbox\n{\n  \"type\": \"text\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"title\",\n  \"caption\": \"TextBox（Markdown）\",\n  \"placeholder\": \"名前を入力\"\n}\n```\n\n```keyboarder-ex\n{\n  \"type\": \"file-select\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"folder\",\n  \"caption\": \"Keyboarder Ex（共通入力枠）\",\n  \"selection_mode\": \"folder\",\n  \"initial\": {\n    \"type\": \"Files_Exp_Root\"\n  },\n  \"context_menu\": true\n}\n```\n\n右クリック → コンポーネント → TextBox で追加できます。\n"
+}
