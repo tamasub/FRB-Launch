@@ -16,51 +16,62 @@
             "fields": [
               {
                 "field": "form_title",
-                "caption": "TextBox（Form）",
+                "caption": "氏名",
                 "type": "text",
-                "placeholder": "タイトルを入力"
+                "placeholder": "タイトルを入力",
+                "size": "S"
               },
               {
                 "field": "user_id",
                 "caption": "ユーザID（Form）",
                 "type": "text",
                 "placeholder": "3〜20文字",
-                "item_definition": "user_id"
+                "item_definition": "user_id",
+                "size": "L",
+                "break_after": true
               },
               {
                 "field": "published_toggle",
                 "caption": "公開する（Form・toggle）",
                 "type": "boolean",
                 "control": "toggle",
-                "item_definition": "published"
+                "item_definition": "published",
+                "size": "L"
               },
               {
                 "field": "published_checkbox",
                 "caption": "公開する（Form・checkbox）",
                 "type": "boolean",
                 "control": "checkbox",
-                "item_definition": "published"
+                "item_definition": "published",
+                "size": "M"
               },
               {
                 "field": "published_radio",
                 "caption": "公開する（Form・radio）",
                 "type": "boolean",
                 "control": "radio",
-                "item_definition": "published"
+                "item_definition": "published",
+                "size": "M",
+                "break_after": true
               },
               {
                 "field": "age",
                 "caption": "年齢（Form）",
                 "type": "number",
                 "placeholder": "0〜150",
-                "item_definition": "age"
+                "item_definition": "age",
+                "size": "M",
+                "break_after": true
               },
               {
                 "field": "amount",
                 "caption": "金額（Form）",
                 "type": "number",
                 "placeholder": "0以上",
-                "item_definition": "amount"
+                "item_definition": "amount",
+                "size": "M",
+                "break_after": true
               },
               {
                 "field": "body",
@@ -131,10 +142,10 @@
       "format": "studio.format.integer"
     }
   },
-  "form_title": "Formの値",
+  "form_title": "tamasub",
   "user_id": "tamasub364",
   "data": {
-    "title": "Markdownの値",
+    "title": "Markdownの値a",
     "folder": "F:/FRB/images",
     "user_id": "tamasub",
     "published_toggle": false,
@@ -143,7 +154,7 @@
     "age": 111,
     "amount": 130000000
   },
-  "body": "```textbox\n{\n  \"dataPath\": \"$\",\n  \"field\": \"text_value\",\n  \"type\": \"text\",\n  \"caption\": \"テキスト\"\n}\n```\n# TextBox 共通部品の試用\n\n```textbox\n{\n  \"type\": \"text\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"title\",\n  \"caption\": \"TextBox（Markdown）\",\n  \"placeholder\": \"名前を入力\"\n}\n```\n\n```textbox\n{\n  \"type\": \"text\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"user_id\",\n  \"caption\": \"ユーザID（Markdown）\",\n  \"placeholder\": \"3〜20文字\",\n  \"item_definition\": \"user_id\"\n}\n```\n\n```keyboarder-ex\n{\n  \"type\": \"file-select\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"folder\",\n  \"caption\": \"Keyboarder Ex（共通入力枠）\",\n  \"selection_mode\": \"folder\",\n  \"initial\": {\n    \"type\": \"Files_Exp_Root\"\n  },\n  \"context_menu\": true\n}\n```\n\n```boolean-box\n{\n  \"type\": \"boolean\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"published_toggle\",\n  \"caption\": \"公開する（Markdown・toggle）\",\n  \"control\": \"toggle\",\n  \"item_definition\": \"published\"\n}\n```\n\n```boolean-box\n{\n  \"type\": \"boolean\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"published_checkbox\",\n  \"caption\": \"公開する（Markdown・checkbox）\",\n  \"control\": \"checkbox\",\n  \"item_definition\": \"published\"\n}\n```\n\n```boolean-box\n{\n  \"type\": \"boolean\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"published_radio\",\n  \"caption\": \"公開する（Markdown・radio）\",\n  \"control\": \"radio\",\n  \"item_definition\": \"published\"\n}\n```\n\n```number-box\n{\n  \"type\": \"number\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"age\",\n  \"caption\": \"年齢（Markdown）\",\n  \"placeholder\": \"0〜150\",\n  \"item_definition\": \"age\"\n}\n```\n\n```number-box\n{\n  \"type\": \"number\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"amount\",\n  \"caption\": \"金額（Markdown）\",\n  \"placeholder\": \"0以上\",\n  \"item_definition\": \"amount\"\n}\n```\n\n右クリック → コンポーネント → TextBox / BooleanBox / NumberBox で追加できます。\n\nBooleanBoxは同じ項目定義 published（studio.boolean.standard、必須、表示名 公開/非公開）を参照し、control（toggle / checkbox / radio）を変えるだけで見せ方が変わります。値は true/false のままです。toggle/checkboxに未選択は無く、radioだけ未選択があり得ます。\n\nユーザIDは文書JSON内の項目定義 user_id（identifier、3〜20文字、必須）を参照しています。21文字目と先頭の数字は入力時点で弾かれます。3文字未満は入力途中として通りますが、保存時に弾かれます。\nNumberBoxは項目定義 age（studio.integer.non_negative、0〜150、単位 歳）と amount（同、0〜999999999、単位 円、表示形式 studio.format.integer）を参照しています。金額は表示時にカンマ付き（130,000,000）、編集中は素の数字です。保存値は数値です。151や小数・負数は入力時点で弾かれます。空や「-」は入力途中として通りますが、保存時に弾かれます。\n",
+  "body": "```textbox\n{\n  \"dataPath\": \"$\",\n  \"field\": \"text_value\",\n  \"type\": \"text\",\n  \"caption\": \"テキスト\",\n  \"size\": \"M\"\n}\n```\n# TextBox 共通部品の試用\n\n\n\n```textbox\n{\n  \"type\": \"text\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"title\",\n  \"caption\": \"TextBox（Markdown）\",\n  \"placeholder\": \"名前を入力\"\n}\n```\n\n```frb-markdown-flow\naaa\n```\n\n\n\n\n\n\n```textbox\n{\n  \"type\": \"text\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"user_id\",\n  \"caption\": \"ユーザID（Markdown）\",\n  \"placeholder\": \"3〜20文字\",\n  \"item_definition\": \"user_id\",\n  \"size\": \"L\"\n}\n```\n\n```keyboarder-ex\n{\n  \"type\": \"file-select\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"folder\",\n  \"caption\": \"Keyboarder Ex（共通入力枠）\",\n  \"selection_mode\": \"folder\",\n  \"initial\": {\n    \"type\": \"Files_Exp_Root\"\n  },\n  \"context_menu\": true,\n  \"size\": \"L\",\n  \"break_after\": true\n}\n```\n\n```frb-markdown-flow\n\n\n```\n\n```boolean-box\n{\n  \"type\": \"boolean\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"published_toggle\",\n  \"caption\": \"公開する（Markdown・toggle）\",\n  \"control\": \"toggle\",\n  \"item_definition\": \"published\",\n  \"size\": \"L\",\n  \"break_after\": true\n}\n```\n\n```frb-markdown-flow\n\n\n```\n\n```boolean-box\n{\n  \"type\": \"boolean\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"published_checkbox\",\n  \"caption\": \"公開する（Markdown・checkbox）\",\n  \"control\": \"checkbox\",\n  \"item_definition\": \"published\",\n  \"size\": \"L\",\n  \"break_after\": true\n}\n```\n\n\n\n```boolean-box\n{\n  \"type\": \"boolean\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"published_radio\",\n  \"caption\": \"公開する（Markdown・radio）\",\n  \"control\": \"radio\",\n  \"item_definition\": \"published\",\n  \"size\": \"L\",\n  \"break_after\": true\n}\n```\n\n```number-box\n{\n  \"type\": \"number\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"age\",\n  \"caption\": \"年齢（Markdown）\",\n  \"placeholder\": \"0〜150\",\n  \"item_definition\": \"age\",\n  \"size\": \"M\",\n  \"break_after\": true\n}\n```\n\n```frb-markdown-flow\n\n\n```\n\n```number-box\n{\n  \"type\": \"number\",\n  \"dataPath\": \"$.data\",\n  \"field\": \"amount\",\n  \"caption\": \"金額（Markdown）\",\n  \"placeholder\": \"0以上\",\n  \"item_definition\": \"amount\",\n  \"size\": \"M\"\n}\n```\n\n右クリック → コンポーネント → TextBox / BooleanBox / NumberBox で追加できます。\n\nBooleanBoxは同じ項目定義 published（studio.boolean.standard、必須、表示名 公開/非公開）を参照し、control（toggle / checkbox / radio）を変えるだけで見せ方が変わります。値は true/false のままです。toggle/checkboxに未選択は無く、radioだけ未選択があり得ます。\n\nユーザIDは文書JSON内の項目定義 user_id（identifier、3〜20文字、必須）を参照しています。21文字目と先頭の数字は入力時点で弾かれます。3文字未満は入力途中として通りますが、保存時に弾かれます。\nNumberBoxは項目定義 age（studio.integer.non_negative、0〜150、単位 歳）と amount（同、0〜999999999、単位 円、表示形式 studio.format.integer）を参照しています。金額は表示時にカンマ付き（130,000,000）、編集中は素の数字です。保存値は数値です。151や小数・負数は入力時点で弾かれます。空や「-」は入力途中として通りますが、保存時に弾かれます。\n\n\n## 配置管理（Component Layout Manager）試用\n\nForm側のコンポーネントは初期サイズで改行なしに並びます。右端のハンドルをドラッグすると幅がXS/S/M/L/FULLに吸着し、文書内のsizeとして保存されます。ハンドルにフォーカスしてEnterで後ろに改行、Deleteで改行解除、←→でサイズ分類を変えられます。\n\n年齢（age）は文書内sizeを持たないので、共通ViewDef（common.person）のXSが効きます。歯車のプロパティで幅サイズを空にすると文書内サイズが外れ、共通が効くことを確認できます。単一行TextBox/NumberBox/BooleanBoxは高さ変更不可（コンポーネント宣言）です。\n",
   "text_value": "",
   "published_toggle": false,
   "published_checkbox": true,
