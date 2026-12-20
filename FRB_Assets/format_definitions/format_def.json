@@ -1,0 +1,264 @@
+{
+  "schema_version": "1.1",
+  "asset_kind": "format_definitions",
+  "namespace": "studio.format",
+  "approval": {
+    "status": "承認済み",
+    "approved_by": "tamasub",
+    "approved_at": "2026-12-20T16:12:19+09:00",
+    "content_hash": "510e698f2889657755376da6f31ac1407ac99aecc1884983365d715687c29d25",
+    "note": "Forger承認文書から承認。内容が変われば未承認に戻る。"
+  },
+  "resolution": {
+    "order": [
+      "document",
+      "app",
+      "common"
+    ],
+    "note": "下から上へ解決する。文書内定義→アプリ固有→共通資産（FRB_Assets）。名前空間が住所、解決基盤が実場所を知る。旧ID（integer等）は studio.format.integer へ互換解決する。"
+  },
+  "type_defaults": {
+    "integer": "studio.format.integer",
+    "decimal": "studio.format.decimal",
+    "number": "studio.format.decimal",
+    "date": "studio.format.date",
+    "datetime": "studio.format.datetime",
+    "time": "studio.format.time",
+    "text": "studio.format.raw",
+    "boolean": "studio.format.raw"
+  },
+  "formats": {
+    "studio.format.raw": {
+      "id": "studio.format.raw",
+      "legacy_id": "raw",
+      "caption": "変換なし",
+      "kind": "raw",
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.integer": {
+      "id": "studio.format.integer",
+      "legacy_id": "integer",
+      "caption": "整数（カンマ）",
+      "kind": "number",
+      "digits": 0,
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.decimal": {
+      "id": "studio.format.decimal",
+      "legacy_id": "decimal",
+      "caption": "数値（カンマ・小数2桁まで）",
+      "kind": "number",
+      "digits": 2,
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.ks": {
+      "id": "studio.format.ks",
+      "legacy_id": "ks",
+      "caption": "KS（1,000ステップ・小数3桁まで）",
+      "kind": "number",
+      "divisor": 1000,
+      "digits": 3,
+      "suffix": " KS",
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.ks_integer": {
+      "id": "studio.format.ks_integer",
+      "legacy_id": "ks_integer",
+      "caption": "KS（1,000ステップ・小数なし）",
+      "kind": "number",
+      "divisor": 1000,
+      "digits": 0,
+      "suffix": " KS",
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.integer_data_bar": {
+      "id": "studio.format.integer_data_bar",
+      "legacy_id": "integer_data_bar",
+      "caption": "整数（カンマ）＋データバー",
+      "kind": "number",
+      "digits": 0,
+      "grouping": true,
+      "data_bar": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.ks_integer_data_bar": {
+      "id": "studio.format.ks_integer_data_bar",
+      "legacy_id": "ks_integer_data_bar",
+      "caption": "KS（小数なし）＋データバー",
+      "kind": "number",
+      "divisor": 1000,
+      "digits": 0,
+      "suffix": " KS",
+      "grouping": true,
+      "data_bar": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.percent": {
+      "id": "studio.format.percent",
+      "legacy_id": "percent",
+      "caption": "割合（%）",
+      "kind": "number",
+      "digits": 2,
+      "scale": 100,
+      "suffix": "%",
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.date": {
+      "id": "studio.format.date",
+      "legacy_id": "date",
+      "caption": "YYYY/MM/DD",
+      "kind": "date",
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.datetime": {
+      "id": "studio.format.datetime",
+      "legacy_id": "datetime",
+      "caption": "YYYY/MM/DD HH:mm:ss",
+      "kind": "datetime",
+      "time_zone": "Asia/Tokyo",
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.time": {
+      "id": "studio.format.time",
+      "legacy_id": "time",
+      "caption": "HH:mm:ss",
+      "kind": "time",
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.duration_hms": {
+      "id": "studio.format.duration_hms",
+      "legacy_id": "duration_hms",
+      "caption": "経過時間 H:mm:ss（入力：秒）",
+      "kind": "duration_hms",
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.duration_hours": {
+      "id": "studio.format.duration_hours",
+      "legacy_id": "duration_hours",
+      "caption": "経過時間（h）",
+      "kind": "number",
+      "divisor": 3600,
+      "digits": 2,
+      "fixed": true,
+      "suffix": " h",
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.duration_minutes": {
+      "id": "studio.format.duration_minutes",
+      "legacy_id": "duration_minutes",
+      "caption": "経過時間（min）",
+      "kind": "number",
+      "divisor": 60,
+      "digits": 1,
+      "fixed": true,
+      "suffix": " min",
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.format.duration_seconds": {
+      "id": "studio.format.duration_seconds",
+      "legacy_id": "duration_seconds",
+      "caption": "経過時間（s）",
+      "kind": "number",
+      "digits": 2,
+      "suffix": " s",
+      "grouping": true,
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    }
+  },
+  "update_policy": [
+    "approval"
+  ],
+  "update_history": [
+    {
+      "date": "2026-12-20T16:11:18+09:00",
+      "user": "tamasub",
+      "field": "approval",
+      "before": "未承認",
+      "after": "承認済み",
+      "note": "承認 update_policy宣言を初回追加。"
+    },
+    {
+      "date": "2026-12-20T16:11:57+09:00",
+      "user": "tamasub",
+      "field": "approval",
+      "before": "承認済み",
+      "after": "未承認",
+      "note": "承認取り消し"
+    },
+    {
+      "date": "2026-12-20T16:12:19+09:00",
+      "user": "tamasub",
+      "field": "approval",
+      "before": "未承認",
+      "after": "承認済み",
+      "note": "承認"
+    }
+  ]
+}

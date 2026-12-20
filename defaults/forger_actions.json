@@ -25,6 +25,46 @@
           "defaultValue": true
         }
       ]
+    },
+    "asset.approve": {
+      "caption": "資産を承認",
+      "caption_rules": [
+        {
+          "property": "approved_by",
+          "condition": "not_empty",
+          "caption": "資産を再承認"
+        }
+      ],
+      "script": "src/assets/approve.py",
+      "preflight": false,
+      "auto_save_property_updates": true,
+      "propertyDefinitions": [
+        {
+          "key": "asset_file",
+          "type": "text",
+          "editor": "text"
+        },
+        {
+          "key": "approved",
+          "type": "boolean",
+          "editor": "checkbox",
+          "defaultValue": false
+        },
+        {
+          "key": "approved_by",
+          "type": "text",
+          "editor": "text"
+        },
+        {
+          "key": "approved_at",
+          "type": "text",
+          "editor": "text"
+        }
+      ],
+      "button": false,
+      "confirm": false,
+      "show_completion": false,
+      "show_progress": false
     }
   }
 }

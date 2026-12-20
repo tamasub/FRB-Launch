@@ -97,6 +97,10 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
     registered = action.get('action_ref')
     trusted_preflight = False
     trusted_auto_save = False
+    # Only an installed, registered action may skip the execution
+    # confirmation (registry entry confirm:false). A document-supplied
+    # flag can never opt arbitrary code out of confirmation.
+    confirm_required = True
     registry_path = Path(launch_home) / 'defaults' / 'forger_actions.json'
     registry_bytes = None
     if registered is not None:
@@ -108,6 +112,7 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
         if not script.is_relative_to(src): raise ValueError('共通Actionの実行先が不正です')
         trusted_preflight = entry.get('preflight') is True
         trusted_auto_save = entry.get('auto_save_property_updates') is True
+        confirm_required = entry.get('confirm') is not False
     else:
         script = checked_script(Path(document).parent / action['script'], extended=True)
     if trace:
@@ -160,11 +165,13 @@ def _run_document_action(document, request, *, owner, confirm, controller, launc
         title=prepared['title'] if prepared else ('Git Commit — 実行確認' if script==sample else 'FRB Forger — 実行確認')
         question=prepared['question'] if prepared else '指定されたスクリプトを実行しますか？'
         yes=prepared['yes_text'] if prepared else ('Git Commit' if script==sample else '実行')
-        if trace: trace('host.confirm.start')
-        if confirm(title,question,sections=sections,owner=owner,warning=True,yes_text=yes,no_text='キャンセル') != QMessageBox.StandardButton.Yes:
-            if trace: trace('host.confirm.cancelled')
-            return {'success': False, 'message': '実行をキャンセルしました'}
-        if trace: trace('host.confirm.accepted')
+        if confirm_required:
+            if trace: trace('host.confirm.start')
+            if confirm(title,question,sections=sections,owner=owner,warning=True,yes_text=yes,no_text='キャンセル') != QMessageBox.StandardButton.Yes:
+                if trace: trace('host.confirm.cancelled')
+                return {'success': False, 'message': '実行をキャンセルしました'}
+            if trace: trace('host.confirm.accepted')
+        elif trace: trace('host.confirm.skipped')
         if hashlib.sha256(script.read_bytes()).digest()!=fingerprint or input_path.read_bytes()!=raw or (registry_bytes is not None and registry_path.read_bytes()!=registry_bytes):
             raise ValueError('確認後にスクリプトまたは入力が変更されました。再実行してください')
         if script==sample:

@@ -1,0 +1,46 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger — Asset Approval",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "資産承認",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "asset_file",
+                "caption": "資産ファイル",
+                "type": "file-select",
+                "selection_mode": "file_and_folder",
+                "initial": {
+                  "type": "Path",
+                  "path": "F:/FRB_Apps/FRB_Launch/FRB_Assets"
+                }
+              },
+              {
+                "field": "approved",
+                "caption": "表示形式定義資産",
+                "type": "asset-approval",
+                "approver": "tamasub"
+              },
+              {
+                "field": "body",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "asset_file": "format_definitions/format_def.json",
+  "body": "---\ntitle: \"表示形式定義資産 承認\"\nauthor: \"tamasub\"\nactions: [\"asset.approve\"]\nasset_file: \"format_definitions/format_def.json\"\nupdate_history: true\napproved: false\napproved_by: \"tamasub\"\napproved_at: \"2026-12-20T16:12:19+09:00\"\n---\n\n# 表示形式定義資産の承認\n\n上の表は資産定義から自動生成されています。実例プレビューは実際に変換した姿です。\n内容に納得したら、承認トグルをONにしてください。文書にはtrueが記録され、\n資産側に承認者・日時・内容ハッシュが書かれます。OFFに戻すと承認取り消しです。\n承認は資産全体で1つです。承認後に資産の中身が変わると、未承認に戻ります。\n\nこの文書は文書プロパティで `update_history: true`（「更新履歴つけてね」申請）を\n宣言しています。承認トグルの操作は、資産側 `update_history` に\nDate / User / Field / Before / After / Note で自動記録され、\n上の更新履歴表で見えます。Noteは任意の備考です。自動は記録までで、\n変更の意味の判断は人間が行います。\n\n<!-- frb:update-history -->\n## 更新履歴\n\n| Date | User | Field | Before | After | Note |\n| --- | --- | --- | --- | --- | --- |\n| 2026-12-20T16:11:18+09:00 | tamasub | body | 24行 / approved_by: \"\" | 24行 / approved_by: \"tamasub\" |  |\n| 2026-12-20T16:11:18+09:00 | tamasub | approved | false | true |  |\n| 2026-12-20T16:11:57+09:00 | tamasub | body | 23行 / approved_by: \"tamasub\" | 23行 / approved_by: \"\" |  |\n| 2026-12-20T16:11:57+09:00 | tamasub | approved | true | false |  |\n| 2026-12-20T16:12:19+09:00 | tamasub | body | 23行 / approved_by: \"\" | 23行 / approved_by: \"tamasub\" |  |\n| 2026-12-20T16:12:19+09:00 | tamasub | approved | false | true |  |\n",
+  "approved": true
+}
