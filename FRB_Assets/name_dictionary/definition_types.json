@@ -1,0 +1,80 @@
+{
+  "namespace": "DefType",
+  "names": {
+    "WhereDef": {
+      "meaning": "対象の抽出や判定に用いる条件の定義",
+      "responsibility": "何を対象とするか、または何が成立すべきかを表現する。特定の取得元や実行処理は抱え込まない。",
+      "note": "Logosのdefinitions/work.jsonにTRUE・ZIPファイルを登録。data_explorer/output_catalog.jsonにも出力条件がある。関連項目チェックの登録処理でも利用。"
+    },
+    "SearchDef": {
+      "meaning": "検索条件、並べ替え、取得件数、取得項目等をまとめた検索定義",
+      "responsibility": "入力から取得する結果の集合、順序および範囲を定める。",
+      "note": "Logosのdefinitions/work.jsonに「最新ZIPファイル名」。わがままセットの抽出条件（search）にも利用。"
+    },
+    "AggregateDef": {
+      "meaning": "集計対象、集計軸、集計演算等の定義",
+      "responsibility": "入力集合からどのような集計結果を得るかを定める。",
+      "note": "わがままセットの集計定義（aggregate）。components/data_explorer/README_WAGAMAMA_LIST_SET_20261212.mdに保存例がある。"
+    },
+    "ExpressionDef": {
+      "meaning": "入力から値を導出する式や変換の定義",
+      "responsibility": "選択された入力を受け取り、結果値または結果集合を定める。",
+      "note": "Logosのdefinitions/work.jsonにRETURN。data_explorer/output_catalog.jsonで記事本文・リンク・Markdown表・TSV等の出力値を定義。"
+    },
+    "ActionDef": {
+      "meaning": "実行する操作の定義",
+      "responsibility": "どの操作をどの契約で実行するかを定める。",
+      "note": "Logosのdefinitions/work.jsonにGit.Commit、Git.Push、Git.Status、files、Graph.Display、SQL.Execute。"
+    },
+    "FormatDef": {
+      "meaning": "値の表示形式を表す定義",
+      "responsibility": "元の値を変更せずに表示上の表現を定める。",
+      "note": "Museの2026-12-20作業日報ではFRB_Assets/format_definitions/format_def.jsonへ資産化（studio.format.integer等）。ForgerのNumberBox、わがままセット等で使用。2026-12-20 20:03版の共有ZIPで正本の収録を確認。"
+    },
+    "ParameterDef": {
+      "meaning": "再利用可能なパラメータの定義",
+      "responsibility": "処理に渡すパラメータの意味と契約を定める。",
+      "note": "FRB CV設計思想・基本設計v0.2（第8節）で責務を整理。今回の調査では独立した登録資産の実体は未確認。"
+    },
+    "GraphDef": {
+      "meaning": "グラフに関する定義",
+      "responsibility": "グラフの種類、軸、系列等、データの可視化構造を定める。",
+      "note": "Logosのdefinitions/work.jsonにGraph.Configure。わがままセットのグラフ定義（graph）にも使用。"
+    },
+    "SQLDef": {
+      "meaning": "SQLによる取得・変換・更新等の定義",
+      "responsibility": "データベースに対するSQL処理の内容と契約を定める。",
+      "note": "Logosのdefinitions/work.jsonにSQL.ReadView、SQL.Transform、SQL.Update。"
+    },
+    "ContextDef": {
+      "meaning": "処理が対象とする文脈や資源の定義",
+      "responsibility": "業務意図や処理が前提とする文脈を識別できるようにする。",
+      "note": "Logosのcontext/work.jsonにFRB、FRB_Studio、FRB_Launch、FRB_GA_DB、FRB記事DB、ダウンロード、全FRBリポジトリ。"
+    },
+    "LogosDef": {
+      "meaning": "Logosの記述文法、語彙、接続規則の定義",
+      "responsibility": "Logos記述を解釈し、名前付き資産への参照とLogosDataへの収録規則を定める。",
+      "note": "FRB CV設計思想・基本設計v0.2（第8.1節）。現行container/logos/logos_def.jsonは移転先を示すファイルであり、文法・資産等は分割された定義から参照する。"
+    },
+    "FieldDef": {
+      "meaning": "データ項目に関する定義",
+      "responsibility": "項目の意味に対応する入力契約や制約を定める。",
+      "note": "Studioのfielddefs/schema/field_definition_data_schema_v0_1.jsonおよびFFT項目定義サンプル。Forgerの項目定義（item_definitions）とValidation Typeの連携。"
+    },
+    "ViewDef": {
+      "meaning": "画面や文書の表示・操作に関する定義",
+      "responsibility": "何をどのように配置し、表示・編集・操作するかを定める。",
+      "note": "Studioのdefs配下のViewDef、Forger文書のview_defおよびview_def_id参照、探索一覧のViewDefで使用。"
+    },
+    "ViewSizeDef": {
+      "meaning": "表示サイズの分類と実寸との対応を表す定義",
+      "responsibility": "GridとEditorの表示サイズ分類に対応する実幅を定める。項目ごとのサイズ選択、配置、入力制約は定義しない。",
+      "note": "FRB_Assets/view_definitions/size_definitions.jsonでcommon.view.size.standardを定義。Forger文書内の独自サイズ体系にも将来適用する構想。実行基盤との接続は未実装。"
+    },
+    "ExpectedDef": {
+      "meaning": "検証で成立すべき期待値・期待状態の定義",
+      "responsibility": "Actualと比較して保証の成立を判断するための期待内容を定める。",
+      "note": "Studioのdefs/config/field_group_types_config_data_v0_1.jsonにstudio.ExpectedDefおよびRuleExpectedDef、StateExpectedDef、ScalarExpectedDef、ErrorExpectedDef、InterfaceExpectedDef、EventExpectedDef、PerformanceExpectedDef、VisualEvidenceExpectedDef、CsvExpectedDef、JsonDiffExpectedDef。現時点ではFieldGroupTypeとして管理。"
+    }
+  }
+}

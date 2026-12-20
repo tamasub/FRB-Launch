@@ -9,7 +9,7 @@ import stat
 from zipfile import ZipFile, ZIP_DEFLATED
 
 # Select by responsibility, not by a blanket recursive copy of FRB_Apps.
-LAUNCH_DIRS = ('src', 'scripts', 'tests', 'defs', 'defaults', 'templates', 'config', 'assets', 'examples', 'tools')
+LAUNCH_DIRS = ('src', 'scripts', 'tests', 'defs', 'defaults', 'templates', 'config', 'assets', 'FRB_Assets', 'examples', 'tools')
 LAUNCH_ROOT_SUFFIXES = {'.py', '.ps1', '.bat', '.cmd', '.spec', '.ini', '.md', '.txt', '.png', '.ico'}
 # One source scope: the former components and studio-ui profiles combined.
 # Data and runtime files are deliberately not selected by a blanket root walk.
@@ -54,6 +54,9 @@ REQUIRED_STUDIO = ('components/generic_editor/editor.js', 'components/generic_ed
                    'wwwroot/js/services/definition/runtime_field_definition_validation.js',
                    'wwwroot/js/responsibilities/smart_search_engine.js',
                    'wwwroot/js/ui/studio_smart_search_editor.js',
+                   'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js',
+                   'wwwroot/js/components/common_named_asset_resolver/asset_sources.mjs',
+                   'wwwroot/js/components/common_named_asset_resolver/asset_sources.json',
                    'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/components/choice_combo/choice_combo.css',
                    'wwwroot/js/ui/studio_smart_search_help.js',
                    'data/json/config/validation_type_registry_v0_1.json',

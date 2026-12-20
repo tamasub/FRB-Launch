@@ -1,0 +1,77 @@
+{
+  "namespace": "common.person",
+  "fields": {
+    "full_name": {
+      "grid": {
+        "size": "M"
+      },
+      "editor": {
+        "size": "L"
+      }
+    },
+    "family_name": {
+      "grid": {
+        "size": "S"
+      },
+      "editor": {
+        "size": "M"
+      }
+    },
+    "given_name": {
+      "grid": {
+        "size": "S"
+      },
+      "editor": {
+        "size": "M"
+      }
+    },
+    "address": {
+      "grid": {
+        "size": "L"
+      },
+      "editor": {
+        "size": "FULL"
+      }
+    },
+    "postal_code": {
+      "grid": {
+        "size": "S"
+      },
+      "editor": {
+        "size": "S"
+      }
+    },
+    "birth_date": {
+      "grid": {
+        "size": "S"
+      },
+      "editor": {
+        "size": "M"
+      }
+    },
+    "age": {
+      "grid": {
+        "size": "XS"
+      },
+      "editor": {
+        "size": "XS"
+      }
+    },
+    "phone_number": {
+      "grid": {
+        "size": "M"
+      },
+      "editor": {
+        "size": "M"
+      }
+    },
+    "email_address": {
+      "grid": {
+        "size": "L"
+      },
+      "editor": {
+        "size": "L"
+      }
+    }
+  }
+}

@@ -84,6 +84,35 @@ class WorkspaceZipTests(unittest.TestCase):
             for app,values in manifest['projects'].items():
                 self.assertEqual(values['files'],len([n for n in names if n.startswith(app+'/')]))
 
+    def test_common_named_assets_are_included_with_existing_exclusions(self):
+        # Common source assets travel with the development handoff.
+        samples = (
+            'FRB_Assets/NameDictionary/person.json',
+            'FRB_Assets/NameDictionary/definition_types.json',
+            'FRB_Assets/view_definitions/person_view_definitions.json',
+            'FRB_Assets/view_definitions/size_definitions.json',
+            'FRB_Assets/format_definitions/format_def.json',
+            'FRB_Assets/rules_docs/forger_constitution_doc.json',
+            'FRB_Assets/validation_types/registry.json',
+        )
+        fixture_bytes = {}
+        for name in samples:
+            fixture_bytes['FRB_Launch/'+name] = self.put(
+                self.launch, name, '{"name": "共通資産"}\n').read_bytes()
+        for name in ('FRB_Assets/.env', 'FRB_Assets/_bk/archive.json',
+                     'FRB_Assets/logs/history.log', 'FRB_Assets/private.sqlite3',
+                     'FRB_Assets/backup.zip', 'FRB_Assets/private.key'):
+            self.put(self.launch, name)
+        target = make_ai_zip(self.launch)
+        self.assertEqual(self.calls, [self.launch])
+        with ZipFile(target) as z:
+            names = set(z.namelist())
+            self.assertEqual({n for n in names if n.startswith('FRB_Launch/FRB_Assets/')},
+                             set(fixture_bytes))
+            for name, expected in fixture_bytes.items():
+                self.assertEqual(z.read(name), expected)
+            self.assertIsNone(z.testzip())
+
     def test_legacy_option_same_scope_and_mermaid_optional(self):
         launch,studio,put=self.launch,self.studio,self.put
         put(studio,'wwwroot/js/lib/mermaid/mermaid.min.js')

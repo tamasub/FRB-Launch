@@ -1,0 +1,10 @@
+{
+  "namespace": "common.view.size",
+  "names": {
+    "standard": {
+      "meaning": "FRBのGridおよびEditorに適用する標準サイズ体系",
+      "responsibility": "表示サイズ分類に対応する標準的な実幅の定義を、名前によって識別できるようにする。",
+      "note": "FRB_Assets/view_definitions/size_definitions.jsonで定義。XS、S、M、L、FULLをGrid・Editor別に実寸へ対応付ける。2026-12-20時点では試作定義。"
+    }
+  }
+}

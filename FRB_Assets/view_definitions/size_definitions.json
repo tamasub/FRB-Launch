@@ -1,0 +1,23 @@
+{
+  "namespace": "common.view.size",
+  "def_type": "ViewSizeDef",
+  "unit": "px",
+  "definitions": {
+    "standard": {
+      "grid": {
+        "XS": 60,
+        "S": 100,
+        "M": 160,
+        "L": 280,
+        "FULL": "FULL"
+      },
+      "editor": {
+        "XS": 80,
+        "S": 120,
+        "M": 220,
+        "L": 360,
+        "FULL": "FULL"
+      }
+    }
+  }
+}

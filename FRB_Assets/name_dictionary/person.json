@@ -1,0 +1,41 @@
+{
+  "namespace": "common.person",
+  "fields": {
+    "full_name": {
+      "meaning": "個人の氏名全体を表す名称",
+      "responsibility": "個人を氏名によって認識できるようにする"
+    },
+    "family_name": {
+      "meaning": "個人の姓（名字）",
+      "responsibility": "氏名のうち姓に相当する部分を表す"
+    },
+    "given_name": {
+      "meaning": "個人の名",
+      "responsibility": "氏名のうち名に相当する部分を表す"
+    },
+    "address": {
+      "meaning": "個人が居住する場所の住所",
+      "responsibility": "個人の居住場所を表す"
+    },
+    "postal_code": {
+      "meaning": "住所に対応する郵便番号",
+      "responsibility": "郵便物の配送先となる地域を表す"
+    },
+    "birth_date": {
+      "meaning": "個人が出生した年月日",
+      "responsibility": "個人の出生時点を日付として表す"
+    },
+    "age": {
+      "meaning": "基準日時点における出生からの満年齢",
+      "responsibility": "基準日時点における個人の年齢を表す"
+    },
+    "phone_number": {
+      "meaning": "個人への連絡に使用する電話番号",
+      "responsibility": "電話による連絡先を表す"
+    },
+    "email_address": {
+      "meaning": "個人への連絡に使用する電子メールアドレス",
+      "responsibility": "電子メールによる連絡先を表す"
+    }
+  }
+}

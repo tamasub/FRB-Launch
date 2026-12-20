@@ -20,7 +20,8 @@ ZIP内部は `FRB_Launch/` と `FRB_Studio/` の相対パス、および `AI_WOR
 
 ## 対象範囲
 
-- Launch: src, scripts, tests, defs, defaults, config, assets, examples, tools、ルート直下の開発用ファイル。
+- Launch: src, scripts, tests, defs, defaults, templates, config, assets, FRB_Assets, examples, tools、ルート直下の開発用ファイル。
+- FRB_Assets: NameDictionary、view_definitions、format_definitions、rules_docs等の共通資産を収録する。従来の除外規則は適用する。ZIPは従来どおりファイル単位の収録であり、空フォルダーのみは収録しない。
 - Studio: components、container、defs、fielddefs、wwwroot、NativeShell、tests、tools、SeleniumTaste、studio_overlays、主要開発スクリプト、共通レジストリと主要開発ルール。
 - CodeMirrorは含む。Mermaid本体のみ通常は除く（特に必要な場合は上記オプション）。
 - bulk data、Markdown、ユーザー設定、wwwroot/data（公開用データ）、レポート、旧バックアップ、ビルド成果物などは含めない。共通レジストリと主要開発ルールは指定した正本を収録する。
@@ -49,3 +50,9 @@ FRB_Apps直下へ上書きする。BAT変更・削除対象なし。Studio側の
 - 添付ZIPは旧components範囲のためNativeShellとwwwroot/index.htmlが未収録。新しい必須条件で正しく生成を拒否し、不完全なZIPを生成しなかったことを確認した。Windows実機の完全ソースからの生成は未確認。
 - JS/UI・業務処理・個別Executor・既存通常バックアップの変更なし。既存選択処理、除外、CRC検証、品質チェックを再利用。対象範囲の定義を1本化（旧 --studio-ui は互換指定としてのみ残す）。
 - 変更製品コード2ファイルの物理行: 245 → 239（-6行、テストとREADMEを除く）。Family全体の有効Stepは未計測。人間承認は未実施。
+
+## 2026-12-20 共通名前資産の収録追加
+
+- Launch側の収録対象一覧に `FRB_Assets` を追加。通常バックアップ・品質ゲート・既存除外規則は変更なし。
+- 合成テストで共通資産の収録・バイト一致・旧除外規則・ZIP CRCを確認。現地Windowsの実フォルダーによる生成は未確認。
+- Python unittest 8件 PASS。19:39版のソース展開先に今回の試作JSON 3ファイルを配置し、実CLIの品質ゲート3件PASS、ZIP生成・実資産3ファイルのバイト一致・CRCを確認。
