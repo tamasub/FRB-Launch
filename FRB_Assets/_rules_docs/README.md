@@ -1,26 +1,28 @@
-# rules_docs
+# _rules_docs
 
 ルール系統の資産置き場。他の資産フォルダと違うぞ、というアピールで
-`rules_docs` と名付けた（2026-12-20、tamasub）。
+`rules_docs` と名付け（2026-12-20、tamasub）、後に `_rules_docs` に
+改名した。
 
-## 3つのファイルの役割（2026-12-20 整理）
+## ファイルの役割
 
-- `forger_constitution_doc.json` — **Forger憲法の文章**。Keyboarder Exで
-  指定してForgerで開き、Markdownエディターでだらだらスクロールして読む。
-  内容は今の憲法25条そのまま。承認表ではない。
+- `forger_constitution_doc.json` — **Forger憲法の正本**。Keyboarder Exで
+  指定してForgerで開き、Markdownエディターでだらだらスクロールして読む
+  文章。現在28条。冒頭に承認欄トグル（承認／未承認）が埋め込まれており、
+  読む場所と承認する場所はこの文書に一本化されている。
   文書プロパティで `update_history: true` を宣言しており、保存すると
   末尾の更新履歴表（Date/User/Field/Before/After/Note）に共通方式で
-  行が自動追加される。
-- `forger_constitution.json` — **憲法資産（構造化正本）**。Logos憲法
-  v0.2（25条）を FRB_Studio/data/json/00_rules から移行したもの。
-  承認記録と資産側の更新履歴はここが持つ。旧住所は参照用に残す。
-- `forger_constitution_approval.json` — **承認文書（承認操作専用）**。
-  Keyboarder Exで指定してForgerで開く。承認トグル＋条文表＋更新履歴表。
-  読む場所は憲法文章に移ったので、ここは承認する／取り消す操作だけの
-  場所として残す。
+  行が自動追加される。改定したら承認は解除され、人間の再承認を待つ。
+  AIは承認を付けない。
+- `README.md` — このファイル。置き場の説明。
 
-役割が重なっていたのは「読む」部分だけだったので、承認文書と憲法資産は
-消さずに残し、読む場所を憲法文章として分けた。AIは承認を付けない。
+以前ここにあった憲法資産 `forger_constitution.json`（構造化JSON）と
+承認文書 `forger_constitution_approval.json`（承認操作専用）は削除済み。
+役割は憲法文書に統合されたので、再生成しないこと。
+
+旧正本 `FRB_Studio/data/json/00_rules/frb_logos_constitution_data_v0_2.json`
+（25条）は参考資料であり、正本ではない。条文や承認状態が食い違う場合は
+この文書（28条）が正しい。
 
 ## 更新履歴の共通方式（第1弾）
 
