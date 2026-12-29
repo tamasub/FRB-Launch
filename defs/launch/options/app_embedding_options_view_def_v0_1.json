@@ -23,15 +23,16 @@
             {
               "field": "markdown_editor",
               "caption": "Markdown（.md）ファイルを開くアプリ",
-              "type": "select",
+              "type": "combobox",
+              "enumRef": "studio.enum.option_markdown_editor",
               "options": [
                 {
-                  "value": "obsidian",
-                  "label": "Obsidian"
+                  "cd": "obsidian",
+                  "name": "Obsidian"
                 },
                 {
-                  "value": "forger",
-                  "label": "FRB Forger"
+                  "cd": "forger",
+                  "name": "FRB Forger"
                 }
               ],
               "edit": {

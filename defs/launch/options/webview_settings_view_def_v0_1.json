@@ -2,7 +2,11 @@
   "app": {
     "name": "FRB Launch - ブラウザー設定",
     "version": "0.1",
-    "presentation": { "preset": "launcher", "density": "compact", "shell": "minimal" }
+    "presentation": {
+      "preset": "launcher",
+      "density": "compact",
+      "shell": "minimal"
+    }
   },
   "views": [
     {
@@ -19,33 +23,64 @@
             {
               "field": "mode",
               "caption": "Launch内部ブラウザーを利用する（再起動後に反映）",
-              "type": "select",
+              "type": "combobox",
+              "enumRef": "studio.enum.option_browser_mode",
               "options": [
-                { "value": "embedded", "label": "有効" },
-                { "value": "external", "label": "無効（外部ブラウザーで開く）" }
+                {
+                  "cd": "embedded",
+                  "name": "有効"
+                },
+                {
+                  "cd": "external",
+                  "name": "無効（外部ブラウザーで開く）"
+                }
               ],
-              "grid": { "visible": false },
-              "edit": { "visible": true },
-              "search": { "visible": false },
+              "grid": {
+                "visible": false
+              },
+              "edit": {
+                "visible": true
+              },
+              "search": {
+                "visible": false
+              },
               "width": "FULL"
             },
             {
               "field": "remember_login",
               "caption": "ログイン状態を記憶する",
               "type": "boolean",
-              "grid": { "visible": false },
-              "edit": { "visible": true },
-              "visibleWhen": { "field": "mode", "equals": "embedded" },
-              "search": { "visible": false }
+              "grid": {
+                "visible": false
+              },
+              "edit": {
+                "visible": true
+              },
+              "visibleWhen": {
+                "field": "mode",
+                "equals": "embedded"
+              },
+              "search": {
+                "visible": false
+              }
             },
             {
               "field": "new_tab_url",
               "caption": "新しいタブのURL",
               "type": "text",
-              "grid": { "visible": false },
-              "edit": { "visible": true },
-              "visibleWhen": { "field": "mode", "equals": "embedded" },
-              "search": { "visible": false },
+              "grid": {
+                "visible": false
+              },
+              "edit": {
+                "visible": true
+              },
+              "visibleWhen": {
+                "field": "mode",
+                "equals": "embedded"
+              },
+              "search": {
+                "visible": false
+              },
               "width": "FULL"
             }
           ]

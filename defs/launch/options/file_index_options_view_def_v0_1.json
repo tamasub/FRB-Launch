@@ -31,41 +31,25 @@
             {
               "field": "index_mode",
               "caption": "検索対象の方式",
-              "type": "select",
+              "type": "combobox",
+              "enumRef": "studio.enum.option_search_scope",
               "options": [
                 {
-                  "value": "registered",
-                  "label": "登録フォルダー（標準）"
+                  "cd": "registered",
+                  "name": "登録フォルダー（標準）"
                 },
                 {
-                  "value": "configured",
-                  "label": "指定フォルダーのみ"
+                  "cd": "configured",
+                  "name": "指定フォルダーのみ"
                 },
                 {
-                  "value": "off",
-                  "label": "索引を使用しない"
+                  "cd": "off",
+                  "name": "索引を使用しない"
                 }
               ],
+              "guidance": "- **登録フォルダー（registered）**：Launchに登録したフォルダーを検索対象にします。\n- **指定フォルダー（configured）**：下の「指定フォルダー」欄に入力したフォルダーだけを検索対象にします。\n- **索引を使用しない（off）**：ファイル索引を作成・更新しません。",
               "edit": {
                 "visible": true
-              },
-              "visibleWhen": {
-                "field": "enabled",
-                "equals": true
-              }
-            },
-            {
-              "field": "_index_mode_help",
-              "caption": "検索対象の方式について",
-              "type": "textarea",
-              "readonly": true,
-              "defaultValue": "登録フォルダー（registered）：Launchに登録したフォルダーを検索対象にします。\n指定フォルダー（configured）：下の「指定フォルダー」欄に入力したフォルダーだけを検索対象にします。\n索引を使用しない（off）：ファイル索引を作成・更新しません。",
-              "edit": {
-                "visible": true,
-                "readonly": true
-              },
-              "grid": {
-                "visible": false
               },
               "visibleWhen": {
                 "field": "enabled",
@@ -173,10 +157,17 @@
             {
               "field": "update_mode",
               "caption": "更新方式",
-              "type": "select",
+              "type": "combobox",
+              "enumRef": "studio.enum.option_update_mode",
               "options": [
-                "manual",
-                "auto"
+                {
+                  "cd": "manual",
+                  "name": "手動"
+                },
+                {
+                  "cd": "auto",
+                  "name": "自動"
+                }
               ],
               "edit": {
                 "visible": true
@@ -266,15 +257,16 @@
             {
               "field": "scan_error_policy",
               "caption": "走査エラー時の動作（詳細）",
-              "type": "select",
+              "type": "combobox",
+              "enumRef": "studio.enum.option_scan_error_policy",
               "options": [
                 {
-                  "value": "preserve_cached",
-                  "label": "既存索引を保持（標準）"
+                  "cd": "preserve_cached",
+                  "name": "既存索引を保持（標準）"
                 },
                 {
-                  "value": "fail_root",
-                  "label": "対象ルートの更新を中止"
+                  "cd": "fail_root",
+                  "name": "対象ルートの更新を中止"
                 }
               ],
               "edit": {

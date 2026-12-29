@@ -1,0 +1,320 @@
+{
+  "schema_version": "1.1",
+  "asset_kind": "enum_definitions",
+  "namespace": "studio.enum",
+  "approval": {
+    "status": "未承認",
+    "approved_by": "",
+    "approved_at": "",
+    "note": "内容が変われば未承認に戻る。AIは承認を付けない。"
+  },
+  "resolution": {
+    "order": [
+      "document",
+      "app",
+      "common"
+    ],
+    "note": "下から上へ解決する。文書内定義→アプリ固有→共通資産（FRB_Assets）。名前空間が住所、解決基盤が実場所を知る。旧enumRef（studio.lifecycle_status等）は studio.enum.lifecycle_status へ互換解決する。フェンス内options直書きとenumRef参照の両立では、enumRefが正本、optionsは互換スナップショット。"
+  },
+  "enums": {
+    "studio.enum.lifecycle_status": {
+      "id": "studio.enum.lifecycle_status",
+      "legacy_id": "studio.lifecycle_status",
+      "caption": "ライフサイクル状態",
+      "description": "Data JSON / Rule / Config などの管理状態を表す汎用ステータス。業務承認状態とは混ぜない。",
+      "kind": "code_list",
+      "value_type": "string",
+      "source": "FRB_Studio/data/json/config/common_enums_v0_1.json studio.lifecycle_status から移行したサンプル",
+      "items": [
+        {
+          "cd": "draft",
+          "name": "ドラフト",
+          "description": "作成中・未確定の状態。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "active",
+          "name": "有効",
+          "description": "現役で利用する状態。",
+          "sort_order": 20,
+          "deprecated": false
+        },
+        {
+          "cd": "reviewing",
+          "name": "レビュー中",
+          "description": "確認・調整中の状態。",
+          "sort_order": 30,
+          "deprecated": false
+        },
+        {
+          "cd": "deprecated",
+          "name": "非推奨",
+          "description": "互換性維持のため残すが、新規利用を推奨しない状態。",
+          "sort_order": 80,
+          "deprecated": false
+        },
+        {
+          "cd": "archived",
+          "name": "退避済み",
+          "description": "active領域から外し、履歴として退避した状態。",
+          "sort_order": 90,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.enum.boolean_onoff": {
+      "id": "studio.enum.boolean_onoff",
+      "legacy_id": "boolean_onoff",
+      "caption": "有効/無効",
+      "description": "ONとOFFの2値だけを持つ選択肢セット（boolean_onoff）。未指定は存在しない。名称（有効/無効）を選択肢に出し、CD（true/false）で選ぶ。JSONに保存される値は文字列ではなく真偽値 true/false で、CDとの変換はBooleanBox（combobox見せ方）の境界が担う。未指定とtrue/falseを区別する場合はboolean_tristate側の話で、このセットでは扱わない。",
+      "kind": "choice_set",
+      "value_type": "boolean",
+      "source": "editor.js旧分岐のboolean有効/無効select（2026-12-29まで現役）を、名前付き選択肢セットとして資産化",
+      "items": [
+        {
+          "cd": "true",
+          "name": "有効",
+          "description": "ON。JSONでは真偽値 true として保存される。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "false",
+          "name": "無効",
+          "description": "OFF。JSONでは真偽値 false として保存される。",
+          "sort_order": 20,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.enum.option_search_scope": {
+      "id": "studio.enum.option_search_scope",
+      "legacy_id": "option_search_scope",
+      "caption": "検索対象の方式",
+      "description": "Launchファイル検索で、どのフォルダーを検索対象にするかの選択肢セット。名称を選択肢に出し、CD（registered/configured/off）をJSONに保存する。説明文は各itemのdescriptionと、利用側fieldのguidance（Markdown）が担う。",
+      "kind": "choice_set",
+      "value_type": "string",
+      "source": "Launchオプション設定（ファイル検索）の検索対象の方式selectを、名前付き選択肢セットとして資産化（2026-12-29）",
+      "items": [
+        {
+          "cd": "registered",
+          "name": "登録フォルダー（標準）",
+          "description": "Launchに登録したフォルダーを検索対象にします。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "configured",
+          "name": "指定フォルダーのみ",
+          "description": "「指定フォルダー」欄に入力したフォルダーだけを検索対象にします。",
+          "sort_order": 20,
+          "deprecated": false
+        },
+        {
+          "cd": "off",
+          "name": "索引を使用しない",
+          "description": "ファイル索引を作成・更新しません。",
+          "sort_order": 30,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.enum.option_browser_mode": {
+      "id": "studio.enum.option_browser_mode",
+      "legacy_id": "option_browser_mode",
+      "caption": "Launch内部ブラウザーの利用",
+      "description": "Launchでページを開く方式の選択肢セット。名称を選択肢に出し、CD（embedded/external）をJSONに保存する。",
+      "kind": "choice_set",
+      "value_type": "string",
+      "source": "Launchオプション設定（ブラウザー）のmode selectを、名前付き選択肢セットとして資産化（2026-12-29）",
+      "items": [
+        {
+          "cd": "embedded",
+          "name": "有効",
+          "description": "Launch内部ブラウザーを利用します（再起動後に反映）。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "external",
+          "name": "無効（外部ブラウザーで開く）",
+          "description": "外部ブラウザーで開きます（再起動後に反映）。",
+          "sort_order": 20,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.enum.option_update_mode": {
+      "id": "studio.enum.option_update_mode",
+      "legacy_id": "option_update_mode",
+      "caption": "ファイル検索の更新方式",
+      "description": "Launchファイル検索の索引更新方式の選択肢セット。名称を選択肢に出し、CD（manual/auto）をJSONに保存する。",
+      "kind": "choice_set",
+      "value_type": "string",
+      "source": "Launchオプション設定（ファイル検索）のupdate_mode selectを、名前付き選択肢セットとして資産化（2026-12-29）",
+      "items": [
+        {
+          "cd": "manual",
+          "name": "手動",
+          "description": "手動で更新します。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "auto",
+          "name": "自動",
+          "description": "自動で更新します。",
+          "sort_order": 20,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.enum.option_scan_error_policy": {
+      "id": "studio.enum.option_scan_error_policy",
+      "legacy_id": "option_scan_error_policy",
+      "caption": "走査エラー時の動作",
+      "description": "Launchファイル検索で走査エラーが起きたときの動作の選択肢セット。名称を選択肢に出し、CD（preserve_cached/fail_root）をJSONに保存する。",
+      "kind": "choice_set",
+      "value_type": "string",
+      "source": "Launchオプション設定（ファイル検索）のscan_error_policy selectを、名前付き選択肢セットとして資産化（2026-12-29）",
+      "items": [
+        {
+          "cd": "preserve_cached",
+          "name": "既存索引を保持（標準）",
+          "description": "既存の索引を保持します。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "fail_root",
+          "name": "対象ルートの更新を中止",
+          "description": "対象ルートの更新を中止します。",
+          "sort_order": 20,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    },
+    "studio.enum.option_markdown_editor": {
+      "id": "studio.enum.option_markdown_editor",
+      "legacy_id": "option_markdown_editor",
+      "caption": "Markdownファイルを開くアプリ",
+      "description": "Markdown（.md）ファイルを開くアプリの選択肢セット。名称を選択肢に出し、CD（obsidian/forger）をJSONに保存する。",
+      "kind": "choice_set",
+      "value_type": "string",
+      "source": "Launchオプション設定（アプリ連携）のmarkdown_editor selectを、名前付き選択肢セットとして資産化（2026-12-29）",
+      "items": [
+        {
+          "cd": "obsidian",
+          "name": "Obsidian",
+          "description": "Obsidianで開きます。",
+          "sort_order": 10,
+          "deprecated": false
+        },
+        {
+          "cd": "forger",
+          "name": "FRB Forger",
+          "description": "FRB Forgerで開きます。",
+          "sort_order": 20,
+          "deprecated": false
+        }
+      ],
+      "approval": {
+        "status": "未承認",
+        "approved_by": "",
+        "approved_at": ""
+      }
+    }
+  },
+  "update_policy": [
+    "approval"
+  ],
+  "update_history": [
+    {
+      "date": "2026-12-29T21:27:35+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.lifecycle_status",
+      "note": "enum_definitionsサンプル初回作成。common_enumsから1件移行、format_definitions資産形に寄せた。"
+    },
+    {
+      "date": "2026-12-29T22:32:38+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.boolean_onoff",
+      "note": "boolean_onoff選択肢セット（有効/無効）を登録。comboboxがenumRefで引く。承認は付けていない。"
+    },
+    {
+      "date": "2026-12-29T23:33:00+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.option_search_scope",
+      "note": "検索対象の方式（registered/configured/off）を選択肢セットとして登録。comboboxがenumRefで引く。承認は付けていない。"
+    },
+    {
+      "date": "2026-12-29T23:54:56+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.option_browser_mode",
+      "note": "Launch内部ブラウザーの利用の選択肢セットを登録。comboboxがenumRefで引く。承認は付けていない。"
+    },
+    {
+      "date": "2026-12-29T23:54:56+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.option_update_mode",
+      "note": "ファイル検索の更新方式の選択肢セットを登録。comboboxがenumRefで引く。承認は付けていない。"
+    },
+    {
+      "date": "2026-12-29T23:54:56+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.option_scan_error_policy",
+      "note": "走査エラー時の動作の選択肢セットを登録。comboboxがenumRefで引く。承認は付けていない。"
+    },
+    {
+      "date": "2026-12-29T23:54:56+09:00",
+      "user": "Muse",
+      "field": "enums",
+      "before": "",
+      "after": "studio.enum.option_markdown_editor",
+      "note": "Markdownファイルを開くアプリの選択肢セットを登録。comboboxがenumRefで引く。承認は付けていない。"
+    }
+  ]
+}

@@ -23,7 +23,7 @@
       "axis": "component",
       "meaning": "日付を入力・表示するコンポーネント",
       "responsibility": "日付値の入力と表示を担う。",
-      "note": "現状: validation_type_registryのview_def_type_catalogsではdate。registry未登録のため、Form側では未知型としてtext入力に化ける経路が残っている。"
+      "note": "現状: components/date_boxとしてregistry登録済み（type date / fence date-box、値はYYYY-MM-DD文字列、Caption直接編集ポート込み）。Form/Markdown共通mount。"
     },
     "datetimebox": {
       "axis": "component",
@@ -33,15 +33,27 @@
     },
     "combobox": {
       "axis": "component",
-      "meaning": "選択肢から1つを選ぶコンポーネント。閉じた状態では選択中の値を表示し、開くと選択肢一覧から選ぶ",
-      "responsibility": "選択肢セットを受け取り、その中から1つの値を選ばせる。選択肢そのものの定義は選択肢セット名が担い、コンポーネントは選択肢の中身で分岐しない。",
-      "note": "現状: choice_comboは存在するがeditor_contract registry未登録。editor.jsの旧分岐ではselect型がoptionsからselect要素を直接生成している。"
+      "meaning": "選択肢から1つを選ぶコンポーネント。閉じた状態では選択中の名称を表示し、開くと選択肢一覧から選ぶ",
+      "responsibility": "CDと名称のセットを受け取り、名称を選択肢に出し、CDをJSONに保存する（既定 valueField=cd / labelField=name、パラメタで変更可）。選択肢そのものの定義は選択肢セット名（enumRef、studio.enum.XXXX）が担い、フェンス内options直書きと両立する場合はenumRefが正本。候補ポップアップの姿はchoice_comboに統一し、コンポーネントは選択肢の中身で分岐しない。値はCD文字列。",
+      "note": "現状: 2026-12-29にchoice_combo（multiple:false）を包んでeditor_contract registryへ登録（type combobox、fence combo-box、components/combo_box）。まずMarkdownエディターで使用可能。同日にboolean_onoff（studio.enum.boolean_onoff）をenumRefで引くBooleanBoxのcombobox見せ方が追加され、control未指定のboolean fieldの既定になった。editor.js旧分岐のselect型は残置（過去JSONは無視の方針）。boolean旧分岐selectは、boolean strategyが読み込まれている画面では到達せず、未知のcontrol名とstrategy未読込時のフォールバックとして残る。 2026-12-29にguidanceプロパティ（Markdown、値があると右横に？ボタン、配置はcombobox責務、表示はhelp_button部品）を追加し、Launchオプション設定の検索対象の方式をstudio.enum.option_search_scope参照のcomboboxへ標準化（旧select＋情報フィールドのヘルプ表示を置き換え）。"
     },
     "listbox": {
       "axis": "component",
       "meaning": "選択肢一覧を常時表示して選ぶコンポーネント",
       "responsibility": "選択肢セットを受け取り、その中から値を選ばせる。選択肢そのものの定義は選択肢セット名が担う。",
       "note": "現状: ViewDefスキーマのcontrol候補にlistboxがあるが、registry登録は未確認。"
+    },
+    "multi_select": {
+      "axis": "component",
+      "meaning": "選択肢から複数を選ぶコンポーネント。閉じた状態では選択中の名称を並べて表示し、開くと候補リストでチェックして確定する",
+      "responsibility": "CDと名称のセットを受け取り、名称を選択肢に出し、CDの配列をJSONに保存する（既定 valueField=cd / labelField=name、パラメタで変更可）。選択肢そのものの定義は選択肢セット名（enumRef、studio.enum.XXXX）が担い、フェンス内options直書きと両立する場合はenumRefが正本。候補ポップアップの姿はchoice_comboに統一し、コンポーネントは選択肢の中身で分岐しない。値はCD文字列の配列。",
+      "note": "現状: 2026-12-29にchoice_comboを包んでeditor_contract registryへ登録（type multi_select、fence multi-select）。同日に既定をcomboboxと同じ{cd,name}へ統一（正規化はmulti_select内で閉じ、choice_comboのitem形は不変）。まずMarkdownエディターで使用可能。既存のchoice_combo利用先（Smart Search、property_grid）の置き換えは後段。"
+    },
+    "string_array": {
+      "axis": "component",
+      "meaning": "文字列の配列を1行に1つで入力・表示するコンポーネント",
+      "responsibility": "配列⇔改行区切り文字列の変換を部品内に閉じ、文字列配列をJSONに保存する。変換は各行trim・空行除去（旧editor.js分岐＋gatherと同じ）。値の意味や妥当性は項目定義とValidation Typeが担う。textarea（必ずマークダウンエディター）とは別物。",
+      "note": "現状: 2026-12-29にcomponents/string_arrayとしてregistry登録（type stringArray / fence string-array、Caption直接編集ポート込み）。Form（Launchオプション設定のファイル検索フォルダー・拡張子等）とMarkdown共通mount。editor.js旧分岐textareaは読み込み失敗時のフォールバックとして残置。"
     },
     "toggle": {
       "axis": "component",
@@ -71,13 +83,19 @@
       "axis": "choice_set",
       "meaning": "ONとOFFの2値だけを持つ選択肢セット",
       "responsibility": "コントロールに渡す選択肢として、値がtrue/falseの2状態しかないことを表す。未指定は存在しない。MarkdownエディターのBooleanはこれで足りる。",
-      "note": "現状: この名前は未実装。boolean_box（toggle/checkbox/radio）が事実上この2値を担っている。選択肢セット名は複数のファイルで定義されうることを容認し、名前の意味はこの辞書で一本化する。対応Validation Typeはstudio.boolean.standard。"
+      "note": "現状: 2026-12-29に選択肢セット資産 studio.enum.boolean_onoff（FRB_Assets/enum_definitions/enum_def.json、CD true/false・名称 有効/無効）として登録し、comboboxがenumRefで引けるようになった。BooleanBoxのcombobox見せ方がこのセットを使い、control未指定のboolean fieldはこの見せ方が既定（editor.js旧分岐の有効/無効selectを置き換え）。JSONに保存される値はCD文字列ではなく真偽値true/falseで、変換はBooleanBoxの境界が担う。toggle/checkbox/radioも同じ2値を担う姿。対応Validation Typeはstudio.boolean.standard。承認は未承認。"
     },
     "boolean_tristate": {
       "axis": "choice_set",
       "meaning": "未指定・true・falseの3状態を持つ選択肢セット",
       "responsibility": "コントロールに渡す選択肢として、値が無い状態（未指定）とtrue/falseを区別して表す。未指定をfalseに潰さない。",
-      "note": "現状: この名前は未実装。editor.jsの旧分岐はbooleanを有効/無効の2値selectで表示し、未指定を潰している。validation_type_registryではbooleanはstudio.boolean.standard1件のみで、required/nullableはValidation Type名に含めない方針のため、未指定の扱いはこの選択肢セット名と項目存在契約で表す。選択肢セット名は複数のファイルで定義されうることを容認する。"
+      "note": "現状: この名前は未実装。2026-12-29にcontrol未指定のbooleanはboolean_onoffのcombobox見せ方（有効/無効の2値）へ置き換わったが、未指定を潰す点は変わっていない。validation_type_registryではbooleanはstudio.boolean.standard1件のみで、required/nullableはValidation Type名に含めない方針のため、未指定の扱いはこの選択肢セット名と項目存在契約で表す。選択肢セット名は複数のファイルで定義されうることを容認する。"
+    },
+    "help_button": {
+      "axis": "component",
+      "meaning": "「？」ボタンとガイダンス表示を担うコンポーネント",
+      "responsibility": "guidance（Markdown）を受け取り、？ボタンとポップアップ表示を所有する。マウスオーバーで表示し、ボタンとウィンドウから離れたら閉じる。クリック固定しない方式が既定。配置（どこに置くか）は利用側コントロールの責務で、guidanceに値がある時だけ利用側が置く。ガイダンスはMarkdownエディターのReadonly表示。",
+      "note": "現状: 2026-12-29にcomponents/help_buttonとしてカプセル化。まずcomboboxがguidanceプロパティで右横に置く形で使用（Launchオプション設定の検索対象の方式）。後で表示方式を変えたくなっても修正はこの部品一か所。"
     }
   }
 }
