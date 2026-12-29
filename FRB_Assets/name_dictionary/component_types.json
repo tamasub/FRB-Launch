@@ -1,0 +1,83 @@
+{
+  "namespace": "common.component_type",
+  "names": {
+    "textbox": {
+      "axis": "component",
+      "meaning": "単一行テキストを入力・表示するコンポーネント",
+      "responsibility": "単一行の文字列値の入力と表示を担う。値の意味や妥当性は項目定義とValidation Typeが担い、配置や改行は配置管理が担う。",
+      "note": "現状: validation_type_registryのview_def_type_catalogsではtext。Forgerではtext_boxが登録済み。Form側とMarkdown側で文章の持ち方が違う（Form側text_after生成が現役、Markdown側は文章が独立オブジェクト）ため、同じ名前で姿が違う状態が残っている。"
+    },
+    "textarea": {
+      "axis": "component",
+      "meaning": "必ずマークダウンエディターになるコンポーネント（2026-12-28 tamasub決定）。プレーンな複数行テキスト入力ではない",
+      "responsibility": "Markdown文字列の編集と表示を担う。高さ可変であることを配置管理へ宣言する。プレーンな複数行textboxが欲しくなったら、textareaの意味を変えず別のtype名を作る。ありたい姿では例外なし。",
+      "note": "現状: validation_type_registryのview_def_type_catalogsではtextarea。編集可能なtextareaはfield_contract.mjsのisMarkdownFieldでマークダウンエディターになる。例外として、readonly＋defaultValueの情報フィールドだけは読み取り専用ヘルプ表示になる（既存Studio ViewDef互換）。この例外はありたい姿では無くす対象。editor.jsの旧分岐ではstringArrayもtextarea要素で表示されるが、stringArrayは配列⇔改行変換を持つ別物であり、textareaと同一視しない。type:'markdown-editor'も現行コードは受け付けるが、ViewDefスキーマenum未登録。"
+    },
+    "numberbox": {
+      "axis": "component",
+      "meaning": "数値を入力・表示するコンポーネント",
+      "responsibility": "数値の入力と表示を担う。最小・最大等の妥当性は項目定義とValidation Typeが担い、表示形式はFormatDefが担う。",
+      "note": "現状: validation_type_registryのview_def_type_catalogsではnumber。Forgerではnumber_boxが登録済み。"
+    },
+    "datebox": {
+      "axis": "component",
+      "meaning": "日付を入力・表示するコンポーネント",
+      "responsibility": "日付値の入力と表示を担う。",
+      "note": "現状: validation_type_registryのview_def_type_catalogsではdate。registry未登録のため、Form側では未知型としてtext入力に化ける経路が残っている。"
+    },
+    "datetimebox": {
+      "axis": "component",
+      "meaning": "日時を入力・表示するコンポーネント",
+      "responsibility": "日時値の入力と表示を担う。",
+      "note": "現状: validation_type_registryのview_def_type_catalogsではdatetime。registry未登録のため、Form側では未知型としてtext入力に化ける経路が残っている。"
+    },
+    "combobox": {
+      "axis": "component",
+      "meaning": "選択肢から1つを選ぶコンポーネント。閉じた状態では選択中の値を表示し、開くと選択肢一覧から選ぶ",
+      "responsibility": "選択肢セットを受け取り、その中から1つの値を選ばせる。選択肢そのものの定義は選択肢セット名が担い、コンポーネントは選択肢の中身で分岐しない。",
+      "note": "現状: choice_comboは存在するがeditor_contract registry未登録。editor.jsの旧分岐ではselect型がoptionsからselect要素を直接生成している。"
+    },
+    "listbox": {
+      "axis": "component",
+      "meaning": "選択肢一覧を常時表示して選ぶコンポーネント",
+      "responsibility": "選択肢セットを受け取り、その中から値を選ばせる。選択肢そのものの定義は選択肢セット名が担う。",
+      "note": "現状: ViewDefスキーマのcontrol候補にlistboxがあるが、registry登録は未確認。"
+    },
+    "toggle": {
+      "axis": "component",
+      "meaning": "2つの状態を切り替える姿のコンポーネント",
+      "responsibility": "渡された選択肢セットの2状態を切り替えて表示する。boolean_onoff以外にも使える姿であり、値の意味は選択肢セット名が担う。",
+      "note": "現状: boolean_boxのcontrol=toggleとして実装済み。ON/OFFの2値しか表現できない。"
+    },
+    "checkbox": {
+      "axis": "component",
+      "meaning": "チェックの有無で状態を表す姿のコンポーネント",
+      "responsibility": "渡された選択肢セットの状態をチェック表示で表す。姿の名前であり、状態数（2値か3状態か）は選択肢セット名が担う。",
+      "note": "現状: boolean_boxのcontrol=checkboxとして実装済み。現行実装はON/OFFの2値のみ。"
+    },
+    "radio": {
+      "axis": "component",
+      "meaning": "排他的な選択肢を並べて1つを選ぶ姿のコンポーネント",
+      "responsibility": "渡された選択肢セットを並べ、1つだけ選ばせる。boolean_onoff以外にも使える姿であり、選択肢の中身は選択肢セット名が担う。",
+      "note": "現状: boolean_boxのcontrol=radioとして実装済み。boolean_tristate（未指定/true/false）の3択表示にも使える姿。"
+    },
+    "filebox": {
+      "axis": "component",
+      "meaning": "ファイルやフォルダを選択するコンポーネント",
+      "responsibility": "ファイル・フォルダの選択と、選択結果のパス表示を担う。",
+      "note": "現状: keyboarder_exのpath_fieldとして登録済み。名前の統一は未実施。"
+    },
+    "boolean_onoff": {
+      "axis": "choice_set",
+      "meaning": "ONとOFFの2値だけを持つ選択肢セット",
+      "responsibility": "コントロールに渡す選択肢として、値がtrue/falseの2状態しかないことを表す。未指定は存在しない。MarkdownエディターのBooleanはこれで足りる。",
+      "note": "現状: この名前は未実装。boolean_box（toggle/checkbox/radio）が事実上この2値を担っている。選択肢セット名は複数のファイルで定義されうることを容認し、名前の意味はこの辞書で一本化する。対応Validation Typeはstudio.boolean.standard。"
+    },
+    "boolean_tristate": {
+      "axis": "choice_set",
+      "meaning": "未指定・true・falseの3状態を持つ選択肢セット",
+      "responsibility": "コントロールに渡す選択肢として、値が無い状態（未指定）とtrue/falseを区別して表す。未指定をfalseに潰さない。",
+      "note": "現状: この名前は未実装。editor.jsの旧分岐はbooleanを有効/無効の2値selectで表示し、未指定を潰している。validation_type_registryではbooleanはstudio.boolean.standard1件のみで、required/nullableはValidation Type名に含めない方針のため、未指定の扱いはこの選択肢セット名と項目存在契約で表す。選択肢セット名は複数のファイルで定義されうることを容認する。"
+    }
+  }
+}
